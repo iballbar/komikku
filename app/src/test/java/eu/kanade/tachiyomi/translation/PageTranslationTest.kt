@@ -180,7 +180,7 @@ class PageTranslationTest {
     }
 
     @Test
-    fun `ocr boxes are translated and thai text skips the model`() = runBlocking {
+    fun `ocr boxes are translated and thai text skips the model`() = runBlocking<Unit> {
         val page = samplePage()
         var calls = 0
         val translator = PageTranslator(
@@ -218,7 +218,7 @@ class PageTranslationTest {
     }
 
     @Test
-    fun `a down ocr server falls back to the vision model`() = runBlocking {
+    fun `a down ocr server falls back to the vision model`() = runBlocking<Unit> {
         val translator = PageTranslator(
             vision = VisionChat {
                 """{"regions":[{"text":"from-vision","x":0.25,"y":0.25,"width":0.2,"height":0.1}]}"""
