@@ -37,6 +37,8 @@ import com.github.chrisbanes.photoview.PhotoView
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.data.coil.cropBorders
 import eu.kanade.tachiyomi.data.coil.customDecoder
+import eu.kanade.tachiyomi.translation.TranslationOverlayState
+import eu.kanade.tachiyomi.translation.TranslationOverlayView
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.LandscapeZoomScaleType
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonSubsamplingImageView
 import eu.kanade.tachiyomi.util.system.animatorDurationScale
@@ -68,6 +70,10 @@ open class ReaderPageImageView @JvmOverloads constructor(
 
     private var pageView: View? = null
 
+    // KMK -->
+    private var translationOverlay: TranslationOverlayView? = null
+    // KMK <--
+
     private var config: Config? = null
 
     var onImageLoaded: (() -> Unit)? = null
@@ -84,6 +90,11 @@ open class ReaderPageImageView @JvmOverloads constructor(
     open fun onImageLoaded() {
         onImageLoaded?.invoke()
         background = pageBackground
+        // KMK -->
+        translationOverlay?.imageView = pageView as? SubsamplingScaleImageView
+        translationOverlay?.bringToFront()
+        translationOverlay?.invalidate()
+        // KMK <--
     }
 
     @CallSuper
@@ -282,16 +293,24 @@ open class ReaderPageImageView @JvmOverloads constructor(
                 object : SubsamplingScaleImageView.OnStateChangedListener {
                     override fun onScaleChanged(newScale: Float, origin: Int) {
                         this@ReaderPageImageView.onScaleChanged(newScale)
+                        // KMK -->
+                        translationOverlay?.invalidate()
+                        // KMK <--
                     }
 
                     override fun onCenterChanged(newCenter: PointF?, origin: Int) {
-                        // Not used
+                        // KMK -->
+                        translationOverlay?.invalidate()
+                        // KMK <--
                     }
                 },
             )
             setOnClickListener { this@ReaderPageImageView.onViewClicked() }
         }
         addView(pageView, MATCH_PARENT, MATCH_PARENT)
+        // KMK -->
+        translationOverlay?.bringToFront()
+        // KMK <--
     }
 
     private fun SubsamplingScaleImageView.setupZoom(config: Config?) {
@@ -419,6 +438,9 @@ open class ReaderPageImageView @JvmOverloads constructor(
             }
         }
         addView(pageView, MATCH_PARENT, MATCH_PARENT)
+        // KMK -->
+        translationOverlay?.bringToFront()
+        // KMK <--
     }
 
     private fun setAnimatedImage(
@@ -480,6 +502,19 @@ open class ReaderPageImageView @JvmOverloads constructor(
         CENTER,
         RIGHT,
     }
+
+    // KMK -->
+    internal fun updateTranslationOverlay(state: TranslationOverlayState) {
+        val overlay = translationOverlay ?: TranslationOverlayView(context).also {
+            it.layoutParams = LayoutParams(MATCH_PARENT, MATCH_PARENT)
+            translationOverlay = it
+            addView(it)
+        }
+        overlay.imageView = pageView as? SubsamplingScaleImageView
+        overlay.render(state)
+        overlay.bringToFront()
+    }
+    // KMK <--
 }
 
 private const val MAX_ZOOM_SCALE = 5F

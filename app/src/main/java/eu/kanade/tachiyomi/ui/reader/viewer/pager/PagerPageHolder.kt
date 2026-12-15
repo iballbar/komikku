@@ -9,6 +9,7 @@ import androidx.core.view.isVisible
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.databinding.ReaderErrorBinding
 import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.translation.watchPageTranslation
 import eu.kanade.tachiyomi.ui.reader.model.InsertPage
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
@@ -76,11 +77,18 @@ class PagerPageHolder(
      */
     private var extraLoadJob: Job? = null
 
+    // KMK -->
+    private var translationJob: Job? = null
+    // KMK <--
+
     init {
         loadJob = scope.launch { loadPageAndProcessStatus(1) }
         // SY -->
         extraLoadJob = scope.launch { loadPageAndProcessStatus(2) }
         // SY <--
+        // KMK -->
+        watchTranslation()
+        // KMK <--
     }
 
     /**
@@ -92,7 +100,23 @@ class PagerPageHolder(
         loadJob = null
         extraLoadJob?.cancel()
         extraLoadJob = null
+        // KMK -->
+        translationJob?.cancel()
+        translationJob = null
+        // KMK <--
     }
+
+    // KMK -->
+    private fun watchTranslation() {
+        translationJob?.cancel()
+        val boxesMatchImage = extraPage == null &&
+            !viewer.config.dualPageSplit &&
+            !viewer.config.dualPageRotateToFit
+        translationJob = scope.watchPageTranslation(page, boxesMatchImage) { state ->
+            updateTranslationOverlay(state)
+        }
+    }
+    // KMK <--
 
     private fun initProgressIndicator() {
         if (progressIndicator == null) {

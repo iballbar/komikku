@@ -103,6 +103,10 @@ fun ReaderAppBars(
     onClickPageLayout: () -> Unit,
     onClickShiftPage: () -> Unit,
     // SY <--
+    // KMK -->
+    translationShown: Boolean,
+    onToggleTranslation: () -> Unit,
+    // KMK <--
 ) {
     val isRtl = viewer is R2LPagerViewer
     val backgroundColor = MaterialTheme.colorScheme
@@ -292,6 +296,10 @@ fun ReaderAppBars(
                     onClickPageLayout = onClickPageLayout,
                     onClickShiftPage = onClickShiftPage,
                     // SY <--
+                    // KMK -->
+                    translationShown = translationShown,
+                    onToggleTranslation = onToggleTranslation,
+                    // KMK <--
                 )
             }
         }

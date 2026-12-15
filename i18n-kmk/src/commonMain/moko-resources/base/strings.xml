@@ -244,4 +244,34 @@
     <string name="pref_discord_show_download_button_summary">Displays a button to download the app</string>
     <string name="pref_discord_show_discord_button">Show Discord Button</string>
     <string name="pref_discord_show_discord_button_summary">Displays a button to join the Discord server</string>
+    <!-- Page translation -->
+    <string name="pref_category_translation">Translation</string>
+    <string name="pref_translation_summary">Translate pages while reading</string>
+    <string name="pref_translation_info">Sends page images to an OpenAI-compatible endpoint, such as OmniRoute at http://192.168.1.10:8001/v1. Plain http addresses on your LAN are allowed. The API key and OCR token stay on this device and are not included in backups. A vision-capable model is required when no OCR server is set.</string>
+    <string name="pref_translation_enabled">Translate pages</string>
+    <string name="pref_translation_enabled_summary">Translate the current page and the next three in the background</string>
+    <string name="pref_translation_base_url">OpenAI-compatible URL</string>
+    <string name="pref_translation_api_key">API key</string>
+    <string name="pref_translation_api_key_set">Saved on this device</string>
+    <string name="pref_translation_api_key_missing">Not set</string>
+    <string name="pref_translation_api_key_dialog">Stored encrypted on this device. Leave empty to clear it. It is never written to logs.</string>
+    <string name="pref_translation_model">Model</string>
+    <string name="pref_translation_language">Target language</string>
+    <string name="pref_translation_custom_prompt">Custom instructions</string>
+    <string name="pref_translation_custom_prompt_summary">Optional. Added to the default prompt. The JSON response shape stays the same.</string>
+    <string name="pref_translation_custom_prompt_empty">None</string>
+    <string name="pref_translation_ocr_url">OCR server URL</string>
+    <string name="pref_translation_ocr_url_summary">Optional. A trailing / or /ocr is removed. The app checks GET /health and posts page images to POST /ocr. Example: http://192.168.69.60:8765. When the server is down, the vision model is used instead.</string>
+    <string name="pref_translation_ocr_token">OCR token</string>
+    <string name="pref_translation_ocr_token_dialog">Optional Bearer token for the OCR server. Stored encrypted on this device. Leave empty to clear it.</string>
+    <string name="pref_translation_ocr_ready">OCR server ready</string>
+    <string name="pref_translation_ocr_unreachable">OCR server unreachable. The vision model will be used instead.</string>
+    <string name="pref_translation_ocr_checking">Checking the OCR server…</string>
+    <string name="pref_translation_ocr_not_set">No OCR server. The vision model finds the text.</string>
+    <string name="pref_translation_ocr_check">Check OCR server</string>
+    <string name="pref_translation_secret_failed">Couldn\'t save that secret on this device</string>
+    <string name="action_toggle_translation">Translated text</string>
+    <string name="translation_overlay_on">Translations shown</string>
+    <string name="translation_overlay_off">Original pages</string>
+    <string name="translation_not_configured">Set a translation endpoint or OCR server in Settings</string>
 </resources>

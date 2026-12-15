@@ -42,9 +42,24 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // KMK -->
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("signing/komikku-translate-debug.keystore")
+            storePassword = "komikku-translate"
+            keyAlias = "komikku-translate"
+            keyPassword = "komikku-translate"
+        }
+    }
+    // KMK <--
+
     buildTypes {
         val debug = getByName("debug") {
             applicationIdSuffix = ".dev"
+            // KMK -->
+            // Distinct from official Komikku (app.komikku) and official debug (app.komikku.dev).
+            applicationIdSuffix = ".translate"
+            // KMK <--
             versionNameSuffix = "-${getLatestCommitCount()}"
             isPseudoLocalesEnabled = true
         }
@@ -113,7 +128,15 @@ android {
             isEnable = true
             isUniversalApk = true
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            // KMK -->
+            val onlyAbi = project.findProperty("translateAbi") as String?
+            if (onlyAbi.isNullOrBlank()) {
+                include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            } else {
+                include(onlyAbi)
+                isUniversalApk = false
+            }
+            // KMK <--
         }
     }
 

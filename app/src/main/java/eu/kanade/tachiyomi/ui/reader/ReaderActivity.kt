@@ -86,6 +86,7 @@ import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.databinding.ReaderActivityBinding
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.translation.TranslationPreferences
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.AddToLibraryFirst
@@ -170,6 +171,7 @@ class ReaderActivity : BaseActivity() {
 
     // KMK -->
     val themeCoverBased = Injekt.get<UiPreferences>().themeCoverBased.get()
+    private val translationPreferences = Injekt.get<TranslationPreferences>()
     // KMK <--
 
     // AM (CONNECTIONS) -->
@@ -669,6 +671,10 @@ class ReaderActivity : BaseActivity() {
         val forceHorizontalSeekbar by readerPreferences.forceHorizontalSeekbar.collectAsState()
         val landscapeVerticalSeekbar by readerPreferences.landscapeVerticalSeekbar.collectAsState()
         val leftHandedVerticalSeekbar by readerPreferences.leftVerticalSeekbar.collectAsState()
+        // KMK -->
+        val translationOverlay by translationPreferences.showOverlay.collectAsState()
+        val translationEnabled by translationPreferences.enabled.collectAsState()
+        // KMK <--
         val configuration = LocalConfiguration.current
         val verticalSeekbarLandscape =
             configuration.orientation == Configuration.ORIENTATION_LANDSCAPE && landscapeVerticalSeekbar
@@ -757,6 +763,23 @@ class ReaderActivity : BaseActivity() {
             },
             onClickShiftPage = ::shiftDoublePages,
             // SY <--
+            // KMK -->
+            translationShown = translationOverlay && translationEnabled,
+            onToggleTranslation = {
+                val turningOn = !translationPreferences.showOverlay.get()
+                if (turningOn && !translationPreferences.isConfigured()) {
+                    menuToggleToast?.cancel()
+                    menuToggleToast = toast(KMR.strings.translation_not_configured)
+                } else {
+                    if (turningOn) translationPreferences.enabled.set(true)
+                    translationPreferences.showOverlay.set(turningOn)
+                    menuToggleToast?.cancel()
+                    menuToggleToast = toast(
+                        if (turningOn) KMR.strings.translation_overlay_on else KMR.strings.translation_overlay_off,
+                    )
+                }
+            },
+            // KMK <--
         )
     }
 

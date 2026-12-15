@@ -14,6 +14,8 @@ import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.databinding.ReaderErrorBinding
 import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.translation.TranslationOverlayState
+import eu.kanade.tachiyomi.translation.watchPageTranslation
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
@@ -84,6 +86,10 @@ class WebtoonPageHolder(
      */
     private var loadJob: Job? = null
 
+    // KMK -->
+    private var translationJob: Job? = null
+    // KMK <--
+
     init {
         refreshLayoutParams()
 
@@ -99,8 +105,21 @@ class WebtoonPageHolder(
         this.page = page
         loadJob?.cancel()
         loadJob = scope.launch { loadPageAndProcessStatus() }
+        // KMK -->
+        watchTranslation(page)
+        // KMK <--
         refreshLayoutParams()
     }
+
+    // KMK -->
+    private fun watchTranslation(page: ReaderPage) {
+        translationJob?.cancel()
+        val boxesMatchImage = !viewer.config.dualPageSplit && !viewer.config.dualPageRotateToFit
+        translationJob = scope.watchPageTranslation(page, boxesMatchImage) { state ->
+            frame.updateTranslationOverlay(state)
+        }
+    }
+    // KMK <--
 
     private fun refreshLayoutParams() {
         frame.layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
@@ -120,6 +139,11 @@ class WebtoonPageHolder(
     override fun recycle() {
         loadJob?.cancel()
         loadJob = null
+        // KMK -->
+        translationJob?.cancel()
+        translationJob = null
+        frame.updateTranslationOverlay(TranslationOverlayState.Hidden)
+        // KMK <--
 
         removeErrorLayout()
         frame.recycle()

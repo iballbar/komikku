@@ -3,11 +3,13 @@ package eu.kanade.presentation.reader.appbars
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +24,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import kotlinx.collections.immutable.ImmutableSet
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -48,6 +51,10 @@ fun ReaderBottomBar(
     onClickPageLayout: () -> Unit,
     onClickShiftPage: () -> Unit,
     // SY <--
+    // KMK -->
+    translationShown: Boolean,
+    onToggleTranslation: () -> Unit,
+    // KMK <--
     modifier: Modifier = Modifier,
 ) {
     // KMK -->
@@ -178,6 +185,16 @@ fun ReaderBottomBar(
                 )
             }
         }
+
+        // KMK -->
+        IconButton(onClick = onToggleTranslation) {
+            Icon(
+                imageVector = if (translationShown) Icons.Filled.Translate else Icons.Outlined.Translate,
+                contentDescription = stringResource(KMR.strings.action_toggle_translation),
+                tint = iconColor,
+            )
+        }
+        // KMK <--
 
         IconButton(onClick = onClickSettings) {
             Icon(

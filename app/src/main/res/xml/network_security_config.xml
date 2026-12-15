@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config xmlns:tools="http://schemas.android.com/tools">
-    <!-- Need to allow cleartext traffic for some sources -->
+    <!-- Need to allow cleartext traffic for some sources.
+         Page translation also calls user-configured http:// hosts on the LAN
+         (an OpenAI-compatible router and the optional OCR server). -->
     <base-config
         cleartextTrafficPermitted="true"
         tools:ignore="InsecureBaseConfiguration">

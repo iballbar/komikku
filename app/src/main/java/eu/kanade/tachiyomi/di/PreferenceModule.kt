@@ -10,6 +10,10 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.tachiyomi.core.security.PrivacyPreferences
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.network.NetworkPreferences
+import eu.kanade.tachiyomi.translation.PageTranslationController
+import eu.kanade.tachiyomi.translation.TranslationCache
+import eu.kanade.tachiyomi.translation.TranslationPreferences
+import eu.kanade.tachiyomi.translation.TranslationSecretStore
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.PreferenceStore
@@ -87,5 +91,17 @@ class PreferenceModule(val app: Application) : InjektModule {
         addSingletonFactory {
             SyncPreferences(get())
         }
+        // KMK -->
+        addSingletonFactory { TranslationPreferences(get()) }
+        addSingletonFactory { TranslationSecretStore(app) }
+        addSingletonFactory { TranslationCache(java.io.File(app.cacheDir, "kmk-page-translation")) }
+        addSingletonFactory {
+            PageTranslationController(
+                preferences = get(),
+                secrets = get(),
+                cache = get(),
+            )
+        }
+        // KMK <--
     }
 }
