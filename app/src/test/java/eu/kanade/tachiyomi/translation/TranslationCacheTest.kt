@@ -6,7 +6,10 @@ import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.DynamicTest.dynamicTest
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.util.zip.GZIPInputStream
@@ -112,14 +115,15 @@ class TranslationCacheTest {
         openCache().get(key(chapterId = 2, image = "a")) shouldBe null
     }
 
-    @Test
-    fun `a fifty page chapter of thai text is measured as json and as gzip`() {
+    /** The sizes are in the test names, so the CI log shows them. */
+    @TestFactory
+    fun `a fifty page chapter of thai text measured as json and as gzip`(): List<DynamicTest> {
         // Words repeat like real dialogue. Random letters do not, so they bound the size from above.
         val sources = listOf<Pair<String, (Random) -> String>>(
             "word list" to ::dialogue,
             "random letters" to ::letters,
         )
-        sources.forEachIndexed { index, (name, text) ->
+        return sources.mapIndexed { index, (name, text) ->
             val random = Random(42)
             val pages = (1..50).associate { page -> sha256Hex("$name $page") to thaiPage(random, text) }
             val cache = TranslationCache(File(dir, "measure-$index"))
@@ -127,11 +131,9 @@ class TranslationCacheTest {
 
             val json = encodeChapter(pages).toByteArray().size.toLong()
             val gzip = cache.usage().bytes
-            println(
-                "Translation cache, 50 pages x 8 regions x 40 Thai characters ($name): " +
-                    "json $json B, gzip $gzip B, 100 chapters ${gzip * 100 / 1024} KiB",
-            )
-            gzip shouldBeLessThan json
+            dynamicTest("$name: json $json B, gzip $gzip B, 100 chapters ${gzip * 100 / 1024} KiB") {
+                gzip shouldBeLessThan json
+            }
         }
     }
 
