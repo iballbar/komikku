@@ -13,6 +13,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -20,12 +21,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.tachiyomi.translation.ConnectionCheck
+import eu.kanade.tachiyomi.translation.ConnectionProblem
 import eu.kanade.tachiyomi.translation.OcrServerStatus
 import eu.kanade.tachiyomi.translation.PageTranslationController
 import eu.kanade.tachiyomi.translation.TranslationPreferences
 import eu.kanade.tachiyomi.translation.TranslationSecretStore
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.launch
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
@@ -51,6 +55,8 @@ object SettingsTranslationScreen : SearchableSettings {
         val status by controller.ocrStatus.collectAsState()
         val apiKeySet by secrets.apiKeySet.collectAsState()
         val ocrTokenSet by secrets.ocrTokenSet.collectAsState()
+        val scope = rememberCoroutineScope()
+        var test by remember { mutableStateOf<ConnectionTest>(ConnectionTest.Idle) }
         LaunchedEffect(ocrUrl) { controller.refreshOcrStatus() }
 
         return listOf(
@@ -135,6 +141,15 @@ object SettingsTranslationScreen : SearchableSettings {
                         enabled = ocrUrl.isNotBlank(),
                         onClick = { controller.refreshOcrStatus() },
                     ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(KMR.strings.pref_translation_check_connection),
+                        subtitle = connectionTestText(test, ocrStatus = status.takeIf { ocrUrl.isNotBlank() }),
+                        enabled = test != ConnectionTest.Running,
+                        onClick = {
+                            test = ConnectionTest.Running
+                            scope.launch { test = ConnectionTest.Done(controller.checkConnection()) }
+                        },
+                    ),
                 ),
             ),
         )
@@ -150,6 +165,60 @@ object SettingsTranslationScreen : SearchableSettings {
         }
         return stringResource(res)
     }
+
+    @Composable
+    private fun connectionTestText(test: ConnectionTest, ocrStatus: OcrServerStatus?): String {
+        return when (test) {
+            ConnectionTest.Idle -> stringResource(KMR.strings.pref_translation_check_connection_summary)
+            ConnectionTest.Running -> stringResource(KMR.strings.pref_translation_check_running)
+            is ConnectionTest.Done -> listOfNotNull(
+                connectionCheckText(test.check),
+                ocrStatus?.let { ocrStatusText(it) },
+            ).joinToString("\n")
+        }
+    }
+
+    @Composable
+    private fun connectionCheckText(check: ConnectionCheck): String {
+        val problem = when (check) {
+            is ConnectionCheck.Works -> {
+                val seconds = "%.1f".format(check.millis / 1000.0)
+                return stringResource(KMR.strings.pref_translation_check_works, check.model, seconds)
+            }
+            is ConnectionCheck.Broken -> check.problem
+        }
+        return when (problem) {
+            ConnectionProblem.InvalidUrl -> stringResource(KMR.strings.pref_translation_check_invalid_url)
+            ConnectionProblem.MissingModel -> stringResource(KMR.strings.pref_translation_check_missing_model)
+            ConnectionProblem.UnknownHost -> stringResource(KMR.strings.pref_translation_check_unknown_host)
+            ConnectionProblem.CantConnect -> stringResource(KMR.strings.pref_translation_check_cant_connect)
+            ConnectionProblem.TimedOut -> stringResource(KMR.strings.pref_translation_check_timed_out)
+            ConnectionProblem.SecureConnectionFailed -> stringResource(KMR.strings.pref_translation_check_tls)
+            is ConnectionProblem.Unreachable -> stringResource(
+                KMR.strings.pref_translation_check_unreachable,
+                problem.detail,
+            )
+            ConnectionProblem.NotChatApi -> stringResource(KMR.strings.pref_translation_check_not_api)
+            ConnectionProblem.MissingKey -> stringResource(KMR.strings.pref_translation_check_missing_key)
+            ConnectionProblem.RejectedKey -> stringResource(KMR.strings.pref_translation_check_rejected_key)
+            is ConnectionProblem.UnknownModel -> stringResource(
+                KMR.strings.pref_translation_check_unknown_model,
+                problem.model,
+            )
+            is ConnectionProblem.NoVision -> stringResource(KMR.strings.pref_translation_check_no_vision, problem.model)
+            is ConnectionProblem.ServerError -> stringResource(
+                KMR.strings.pref_translation_check_server_error,
+                problem.status,
+                problem.detail,
+            ).trim()
+        }
+    }
+}
+
+private sealed interface ConnectionTest {
+    data object Idle : ConnectionTest
+    data object Running : ConnectionTest
+    data class Done(val check: ConnectionCheck) : ConnectionTest
 }
 
 @Composable

@@ -82,6 +82,17 @@ internal class PageTranslationController(
         scope.launch { publishOcrStatus(force = true) }
     }
 
+    /** Tests the saved endpoint, key and model, and refreshes [ocrStatus] alongside. */
+    suspend fun checkConnection(): ConnectionCheck {
+        refreshOcrStatus()
+        return probeConnection(
+            http = http,
+            baseUrl = preferences.baseUrl.get(),
+            apiKey = secrets.apiKey(),
+            model = preferences.model.get().trim(),
+        )
+    }
+
     fun onPageSelected(page: ReaderPage) {
         val chapter = page.boundChapter() ?: return
         if (page is InsertPage) return
