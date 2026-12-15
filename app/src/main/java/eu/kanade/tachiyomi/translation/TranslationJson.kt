@@ -41,8 +41,12 @@ internal fun configFingerprint(
     )
 }
 
-internal fun translationCacheKey(imageSha256: String, fingerprint: String, mode: String): String {
-    return sha256Hex("$imageSha256\u0000$fingerprint\u0000$mode")
+/**
+ * The page image and the settings, but not the pipeline that answered: whether the OCR server was
+ * reachable is not a setting, and both pipelines produce the same [TranslationPage].
+ */
+internal fun translationCacheKey(imageSha256: String, fingerprint: String): String {
+    return sha256Hex("$imageSha256\u0000$fingerprint")
 }
 
 /** Strips a trailing slash and a trailing `/ocr`, matching the userscript's `serverBase`. */

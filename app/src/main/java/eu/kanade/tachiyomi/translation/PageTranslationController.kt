@@ -27,11 +27,7 @@ import java.util.concurrent.TimeUnit
 internal sealed interface PageTranslationState {
     data object Idle : PageTranslationState
     data class Loading(val previous: TranslationPage? = null) : PageTranslationState
-    data class Ready(
-        val page: TranslationPage,
-        val fingerprint: String,
-        val mode: String,
-    ) : PageTranslationState
+    data class Ready(val page: TranslationPage, val fingerprint: String) : PageTranslationState
     data object Failed : PageTranslationState
 }
 
@@ -121,9 +117,7 @@ internal class PageTranslationController(
         val key = pageKey(page)
         if (jobs[key]?.isActive == true) return
         val ready = states[key]?.value as? PageTranslationState.Ready
-        if (ready != null && ready.fingerprint == preferences.fingerprint() && ready.mode == expectedMode()) {
-            return
-        }
+        if (ready != null && ready.fingerprint == preferences.fingerprint()) return
         val previous = states[key]?.value as? PageTranslationState.Ready
         val job = scope.launch {
             update(key, PageTranslationState.Loading(previous?.page))
@@ -160,28 +154,22 @@ internal class PageTranslationController(
             update(key, PageTranslationState.Idle)
             return
         }
-        val sha = sha256Hex(bytes)
+        val fingerprint = preferences.fingerprint()
+        val cacheKey = translationCacheKey(sha256Hex(bytes), fingerprint)
+        val cached = cache.get(cacheKey)
+        if (cached != null) {
+            update(key, PageTranslationState.Ready(cached, fingerprint))
+            return
+        }
         val ocrBase = ocrServerBase(preferences.ocrServerUrl.get())
         val token = if (ocrBase.isNotEmpty()) secrets.ocrToken() else ""
         val useOcr = ocrBase.isNotEmpty() && ocrHttp.healthy(ocrBase, token, force = false)
         if (ocrBase.isNotEmpty()) {
             ocrStatusFlow.value = if (useOcr) OcrServerStatus.Ready else OcrServerStatus.Unreachable
         }
-        val fingerprint = preferences.fingerprint()
-        val modeHint = if (useOcr) PageTranslator.MODE_OCR else PageTranslator.MODE_VISION
-        val existing = states[key]?.value
-        if (existing is PageTranslationState.Ready && existing.fingerprint == fingerprint && existing.mode == modeHint) {
-            update(key, existing)
-            return
-        }
         val config = preferences.toConfig(useOcr = useOcr, apiKey = secrets.apiKey())
         if (!config.useOcr && !config.visionConfigured) {
             update(key, PageTranslationState.Failed)
-            return
-        }
-        val cached = cache.get(translationCacheKey(sha, fingerprint, modeHint))
-        if (cached != null) {
-            update(key, PageTranslationState.Ready(cached, fingerprint, modeHint))
             return
         }
         val encoded = encoder.encode(bytes)
@@ -191,8 +179,8 @@ internal class PageTranslationController(
                 ocr = if (useOcr) ocrHttp.recognizer(ocrBase, token) else null,
             ).translate(encoded, config)
         }
-        cache.put(translationCacheKey(sha, fingerprint, outcome.mode), outcome.page)
-        update(key, PageTranslationState.Ready(outcome.page, fingerprint, outcome.mode))
+        cache.put(cacheKey, outcome.page)
+        update(key, PageTranslationState.Ready(outcome.page, fingerprint))
     }
 
     private suspend fun awaitImage(page: ReaderPage): (() -> java.io.InputStream)? {
@@ -217,13 +205,6 @@ internal class PageTranslationController(
         jobs.forEach { (key, job) ->
             if (key !in keys) job.cancel()
         }
-    }
-
-    private fun expectedMode(): String {
-        val base = ocrServerBase(preferences.ocrServerUrl.get())
-        if (base.isEmpty()) return PageTranslator.MODE_VISION
-        val known = ocrHttp.cachedHealthy(base, secrets.ocrToken()) ?: return ""
-        return if (known) PageTranslator.MODE_OCR else PageTranslator.MODE_VISION
     }
 
     private fun update(key: String, value: PageTranslationState) {

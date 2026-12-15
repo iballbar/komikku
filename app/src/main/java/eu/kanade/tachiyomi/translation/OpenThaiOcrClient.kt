@@ -24,14 +24,6 @@ internal class OpenThaiOcrClient(
 ) {
     private val health = ConcurrentHashMap<String, HealthEntry>()
 
-    /** Null when this process has not checked [base] yet. */
-    fun cachedHealthy(base: String, token: String, now: Long = System.currentTimeMillis()): Boolean? {
-        val normalized = ocrServerBase(base)
-        val cached = health[normalized] ?: return null
-        if (cached.tokenHash != token.hashCode() || now - cached.at >= HEALTH_CACHE_MS) return null
-        return cached.ok
-    }
-
     fun recognizer(base: String, token: String): SliceOcr {
         return SliceOcr { jpeg -> recognize(base, token, jpeg) }
     }
