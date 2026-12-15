@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.settings.screen
 
+import android.text.format.Formatter
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -25,12 +26,16 @@ import eu.kanade.tachiyomi.translation.ConnectionCheck
 import eu.kanade.tachiyomi.translation.ConnectionProblem
 import eu.kanade.tachiyomi.translation.OcrServerStatus
 import eu.kanade.tachiyomi.translation.PageTranslationController
+import eu.kanade.tachiyomi.translation.TranslationCache
+import eu.kanade.tachiyomi.translation.TranslationCacheUsage
 import eu.kanade.tachiyomi.translation.TranslationPreferences
 import eu.kanade.tachiyomi.translation.TranslationSecretStore
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.i18n.kmk.KMR
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
@@ -49,6 +54,7 @@ object SettingsTranslationScreen : SearchableSettings {
         val preferences = remember { Injekt.get<TranslationPreferences>() }
         val secrets = remember { Injekt.get<TranslationSecretStore>() }
         val controller = remember { Injekt.get<PageTranslationController>() }
+        val cache = remember { Injekt.get<TranslationCache>() }
         val context = LocalContext.current
         val ocrUrl by preferences.ocrServerUrl.collectAsState()
         val customPrompt by preferences.customPrompt.collectAsState()
@@ -57,7 +63,9 @@ object SettingsTranslationScreen : SearchableSettings {
         val ocrTokenSet by secrets.ocrTokenSet.collectAsState()
         val scope = rememberCoroutineScope()
         var test by remember { mutableStateOf<ConnectionTest>(ConnectionTest.Idle) }
+        var cacheUsage by remember { mutableStateOf<TranslationCacheUsage?>(null) }
         LaunchedEffect(ocrUrl) { controller.refreshOcrStatus() }
+        LaunchedEffect(Unit) { cacheUsage = withIOContext { cache.usage() } }
 
         return listOf(
             Preference.PreferenceItem.InfoPreference(stringResource(KMR.strings.pref_translation_info)),
@@ -148,6 +156,26 @@ object SettingsTranslationScreen : SearchableSettings {
                         onClick = {
                             test = ConnectionTest.Running
                             scope.launch { test = ConnectionTest.Done(controller.checkConnection()) }
+                        },
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(KMR.strings.pref_translation_clear_cache),
+                        subtitle = cacheUsage?.let { usage ->
+                            pluralStringResource(
+                                KMR.plurals.pref_translation_cache_usage,
+                                usage.chapters,
+                                usage.chapters,
+                                Formatter.formatFileSize(context, usage.bytes),
+                            )
+                        },
+                        enabled = (cacheUsage?.chapters ?: 0) > 0,
+                        onClick = {
+                            scope.launch {
+                                cacheUsage = withIOContext {
+                                    cache.clear()
+                                    cache.usage()
+                                }
+                            }
                         },
                     ),
                 ),

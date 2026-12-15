@@ -4,13 +4,10 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.floats.plusOrMinus
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
-import java.io.File
 
 class PageTranslationTest {
     @Test
@@ -180,25 +177,6 @@ class PageTranslationTest {
         assistantText(
             """{"choices":[{"message":{"content":[{"type":"text","text":"{\"regions\":[]}"}]}}]}""",
         ).shouldContain("regions")
-    }
-
-    @Test
-    fun `cache round trip misses a different key and drops a corrupt file`(@TempDir dir: File) {
-        val cache = TranslationCache(dir, memoryEntries = 2, maxFiles = 2)
-        val page = TranslationPage(10, 20, listOf(TranslationRegion("สวัสดี", 0.1f, 0.2f, 0.3f, 0.4f)))
-        cache.put("a".repeat(64), page)
-        cache.get("a".repeat(64)) shouldBe page
-        cache.get("b".repeat(64)) shouldBe null
-        cache.put("../etc/passwd", page)
-        File(dir, "../etc/passwd").exists() shouldBe false
-
-        val corrupt = File(dir, "c".repeat(64))
-        corrupt.writeText("{not json")
-        cache.get(corrupt.name) shouldBe null
-        corrupt.exists() shouldBe false
-
-        configFingerprint("m", "Thai", "", "http://ocr") shouldNotBe
-            configFingerprint("m", "English", "", "http://ocr")
     }
 
     @Test

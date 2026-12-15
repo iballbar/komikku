@@ -41,14 +41,6 @@ internal fun configFingerprint(
     )
 }
 
-/**
- * The page image and the settings, but not the pipeline that answered: whether the OCR server was
- * reachable is not a setting, and both pipelines produce the same [TranslationPage].
- */
-internal fun translationCacheKey(imageSha256: String, fingerprint: String): String {
-    return sha256Hex("$imageSha256\u0000$fingerprint")
-}
-
 /** Strips a trailing slash and a trailing `/ocr`, matching the userscript's `serverBase`. */
 internal fun ocrServerBase(url: String): String {
     return url.trim().replace(Regex("/+$"), "").replace(Regex("/ocr$"), "")
@@ -236,7 +228,29 @@ internal fun parseIndexedTranslations(body: String, regionCount: Int): Map<Int, 
     return if (oneBased) raw.mapKeys { it.key - 1 } else raw
 }
 
-internal fun encodePage(page: TranslationPage): String {
+/** A chapter's cached pages: `{"pages":{"<image sha256>":{"width","height","regions":[...]}}}`. */
+internal fun encodeChapter(pages: Map<String, TranslationPage>): String {
+    return buildJsonObject {
+        put(
+            "pages",
+            buildJsonObject {
+                pages.forEach { (imageSha256, page) -> put(imageSha256, encodePage(page)) }
+            },
+        )
+    }.toString()
+}
+
+/** Null when [body] is not a whole chapter, so the caller can drop the file. */
+internal fun decodeChapter(body: String): Map<String, TranslationPage>? {
+    return try {
+        val pages = json.parseToJsonElement(body).jsonObject["pages"] as? JsonObject ?: return null
+        pages.mapValues { (_, page) -> decodePage(page as? JsonObject ?: return null) ?: return null }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun encodePage(page: TranslationPage): JsonObject {
     return buildJsonObject {
         put("width", page.width)
         put("height", page.height)
@@ -256,29 +270,24 @@ internal fun encodePage(page: TranslationPage): String {
                 }
             },
         )
-    }.toString()
+    }
 }
 
-internal fun decodePage(body: String): TranslationPage? {
-    return try {
-        val root = json.parseToJsonElement(body).jsonObject
-        val width = root.float("width")?.toInt() ?: return null
-        val height = root.float("height")?.toInt() ?: return null
-        val regions = root.array("regions").orEmpty().mapNotNull { element ->
-            val obj = element as? JsonObject ?: return@mapNotNull null
-            val text = obj.string("text") ?: return@mapNotNull null
-            TranslationRegion(
-                text = text,
-                x = obj.float("x") ?: return@mapNotNull null,
-                y = obj.float("y") ?: return@mapNotNull null,
-                width = obj.float("width") ?: return@mapNotNull null,
-                height = obj.float("height") ?: return@mapNotNull null,
-            )
-        }
-        TranslationPage(width, height, regions)
-    } catch (_: Exception) {
-        null
+private fun decodePage(root: JsonObject): TranslationPage? {
+    val width = root.float("width")?.toInt() ?: return null
+    val height = root.float("height")?.toInt() ?: return null
+    val regions = root.array("regions").orEmpty().mapNotNull { element ->
+        val obj = element as? JsonObject ?: return@mapNotNull null
+        val text = obj.string("text") ?: return@mapNotNull null
+        TranslationRegion(
+            text = text,
+            x = obj.float("x") ?: return@mapNotNull null,
+            y = obj.float("y") ?: return@mapNotNull null,
+            width = obj.float("width") ?: return@mapNotNull null,
+            height = obj.float("height") ?: return@mapNotNull null,
+        )
     }
+    return TranslationPage(width, height, regions)
 }
 
 private data class RawBox(val a: Float, val b: Float, val c: Float, val d: Float, val xyxy: Boolean)

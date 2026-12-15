@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.storage.AndroidStorageFolderProvider
+import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.domain.backup.service.BackupPreferences
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.history.service.HistoryPreferences
@@ -94,7 +95,11 @@ class PreferenceModule(val app: Application) : InjektModule {
         // KMK -->
         addSingletonFactory { TranslationPreferences(get()) }
         addSingletonFactory { TranslationSecretStore(app) }
-        addSingletonFactory { TranslationCache(java.io.File(app.cacheDir, "kmk-page-translation")) }
+        addSingletonFactory {
+            // Earlier builds kept page translations in cacheDir, where Android can purge them.
+            launchIO { java.io.File(app.cacheDir, "kmk-page-translation").deleteRecursively() }
+            TranslationCache(java.io.File(app.filesDir, "kmk-page-translation"))
+        }
         addSingletonFactory {
             PageTranslationController(
                 preferences = get(),

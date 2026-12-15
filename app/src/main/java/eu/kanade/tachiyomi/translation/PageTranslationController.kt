@@ -155,7 +155,7 @@ internal class PageTranslationController(
             return
         }
         val fingerprint = preferences.fingerprint()
-        val cacheKey = translationCacheKey(sha256Hex(bytes), fingerprint)
+        val cacheKey = TranslationCacheKey(chapterId(page), fingerprint, sha256Hex(bytes))
         val cached = cache.get(cacheKey)
         if (cached != null) {
             update(key, PageTranslationState.Ready(cached, fingerprint))
@@ -212,9 +212,10 @@ internal class PageTranslationController(
     }
 
     private fun pageKey(page: ReaderPage): String {
-        val chapterId = page.boundChapter()?.chapter?.id ?: 0L
-        return "$chapterId:${page.index}:${page.url}:${page.imageUrl.orEmpty()}"
+        return "${chapterId(page)}:${page.index}:${page.url}:${page.imageUrl.orEmpty()}"
     }
+
+    private fun chapterId(page: ReaderPage): Long = page.boundChapter()?.chapter?.id ?: 0L
 
     private companion object {
         const val PREFETCH_COUNT = 4

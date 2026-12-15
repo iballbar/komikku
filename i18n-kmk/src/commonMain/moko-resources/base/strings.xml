@@ -287,6 +287,7 @@
     <string name="pref_translation_check_unknown_model">The server has no model named %1$s, or this key can\'t use it. Check the model name.</string>
     <string name="pref_translation_check_no_vision">%1$s answered, but it can\'t read images. Choose a vision model, or set an OCR server so the model only translates text.</string>
     <string name="pref_translation_check_server_error">The server returned HTTP %1$d. %2$s</string>
+    <string name="pref_translation_clear_cache">Clear translation cache</string>
     <string name="action_toggle_translation">Translated text</string>
     <string name="translation_overlay_on">Translations shown</string>
     <string name="translation_overlay_off">Original pages</string>
