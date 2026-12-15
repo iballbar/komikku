@@ -55,6 +55,21 @@ internal class TranslationCache(
         trimLocked(keep = name)
     }
 
+    /** Rewrites the chapter file without the page, and deletes the file when no page is left. */
+    @Synchronized
+    fun remove(key: TranslationCacheKey) {
+        val name = fileName(key)
+        val pages = chapterLocked(name)
+        if (key.imageSha256 !in pages) return
+        val rest = pages - key.imageSha256
+        if (rest.isNotEmpty()) {
+            writeLocked(name, rest)
+            return
+        }
+        recent.remove(name)
+        File(directory, name).delete()
+    }
+
     @Synchronized
     fun usage(): TranslationCacheUsage {
         val files = chapterFiles()

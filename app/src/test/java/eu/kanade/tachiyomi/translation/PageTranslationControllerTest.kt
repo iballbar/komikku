@@ -63,6 +63,23 @@ class PageTranslationControllerTest {
         }
     }
 
+    @Test
+    fun `retry asks the model again and its answer replaces the cached page`() {
+        runBlocking {
+            val page = chapterPage()
+            val controller = controller(ocrUrl = "")
+            translated(controller, page) shouldBe "first"
+
+            visionAnswer = "second"
+            controller.retry(page)
+            awaitText(controller, page) shouldBe "second"
+            visionCalls.get() shouldBe 2
+
+            translated(controller(ocrUrl = ""), page) shouldBe "second"
+            visionCalls.get() shouldBe 2
+        }
+    }
+
     private suspend fun translated(controller: PageTranslationController, page: ReaderPage): String {
         controller.onPageSelected(page)
         return awaitText(controller, page)

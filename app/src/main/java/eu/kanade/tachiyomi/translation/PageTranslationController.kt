@@ -106,14 +106,15 @@ internal class PageTranslationController(
         window.forEach { enqueue(it) }
     }
 
+    /** Drops the page's cached translation and asks again. */
     fun retry(page: ReaderPage) {
         val key = pageKey(page)
         jobs[key]?.cancel()
         update(key, PageTranslationState.Idle)
-        enqueue(page)
+        enqueue(page, dropCached = true)
     }
 
-    private fun enqueue(page: ReaderPage) {
+    private fun enqueue(page: ReaderPage, dropCached: Boolean = false) {
         val key = pageKey(page)
         if (jobs[key]?.isActive == true) return
         val ready = states[key]?.value as? PageTranslationState.Ready
@@ -122,7 +123,7 @@ internal class PageTranslationController(
         val job = scope.launch {
             update(key, PageTranslationState.Loading(previous?.page))
             try {
-                translate(page, key)
+                translate(page, key, dropCached)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -140,7 +141,7 @@ internal class PageTranslationController(
         jobs[key] = job
     }
 
-    private suspend fun translate(page: ReaderPage, key: String) {
+    private suspend fun translate(page: ReaderPage, key: String, dropCached: Boolean) {
         val open = awaitImage(page) ?: run {
             if (states[key]?.value is PageTranslationState.Loading) update(key, PageTranslationState.Idle)
             return
@@ -156,6 +157,7 @@ internal class PageTranslationController(
         }
         val fingerprint = preferences.fingerprint()
         val cacheKey = TranslationCacheKey(chapterId(page), fingerprint, sha256Hex(bytes))
+        if (dropCached) cache.remove(cacheKey)
         val cached = cache.get(cacheKey)
         if (cached != null) {
             update(key, PageTranslationState.Ready(cached, fingerprint))

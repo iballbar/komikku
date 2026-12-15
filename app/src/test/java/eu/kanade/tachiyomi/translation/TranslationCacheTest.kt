@@ -70,6 +70,22 @@ class TranslationCacheTest {
     }
 
     @Test
+    fun `removing a page keeps the rest of its chapter and the last one deletes the file`() {
+        val cache = openCache()
+        cache.put(key(chapterId = 1, image = "a"), PAGE_A)
+        cache.put(key(chapterId = 1, image = "b"), PAGE_B)
+
+        cache.remove(key(chapterId = 1, image = "a"))
+        val restarted = openCache()
+        restarted.get(key(chapterId = 1, image = "a")) shouldBe null
+        restarted.get(key(chapterId = 1, image = "b")) shouldBe PAGE_B
+
+        restarted.remove(key(chapterId = 1, image = "b"))
+        restarted.get(key(chapterId = 1, image = "b")) shouldBe null
+        dir.listFiles()!!.size shouldBe 0
+    }
+
+    @Test
     fun `pages translated in parallel all land in the chapter file`() {
         val cache = openCache()
         val images = (1..40).map { "page-$it" }
