@@ -18,6 +18,7 @@ internal class TranslationSpeech(context: Context) {
             object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String) = Unit
                 override fun onDone(utteranceId: String) = complete(utteranceId)
+
                 @Deprecated("Deprecated in Android")
                 override fun onError(utteranceId: String) = complete(utteranceId)
                 override fun onError(utteranceId: String, errorCode: Int) = complete(utteranceId)
