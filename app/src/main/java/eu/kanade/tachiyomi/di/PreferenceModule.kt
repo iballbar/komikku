@@ -10,6 +10,9 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.tachiyomi.core.security.PrivacyPreferences
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.network.NetworkPreferences
+import eu.kanade.tachiyomi.translation.ChapterPreTranslator
+import eu.kanade.tachiyomi.translation.ChapterTranslationJob
+import eu.kanade.tachiyomi.translation.DownloadedChapterImages
 import eu.kanade.tachiyomi.translation.PageTranslationController
 import eu.kanade.tachiyomi.translation.TranslationCache
 import eu.kanade.tachiyomi.translation.TranslationPreferences
@@ -105,6 +108,15 @@ class PreferenceModule(val app: Application) : InjektModule {
                 preferences = get(),
                 secrets = get(),
                 cache = get(),
+            )
+        }
+        addSingletonFactory {
+            ChapterPreTranslator(
+                controller = get(),
+                cache = get(),
+                preferences = get(),
+                images = DownloadedChapterImages(),
+                onQueued = { ChapterTranslationJob.start(app) },
             )
         }
         // KMK <--

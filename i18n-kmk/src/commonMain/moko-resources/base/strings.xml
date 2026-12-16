@@ -292,4 +292,10 @@
     <string name="translation_overlay_on">Translations shown</string>
     <string name="translation_overlay_off">Original pages</string>
     <string name="translation_not_configured">Set a translation endpoint or OCR server in Settings</string>
+    <string name="action_translate_chapters">Translate</string>
+    <string name="action_stop_translating">Stop translating</string>
+    <string name="chapter_translated">Translated</string>
+    <string name="chapter_translation_queued">Waiting to translate</string>
+    <string name="chapter_translation_progress">%1$d of %2$d pages translated</string>
+    <string name="translation_notification_title">Translating chapters</string>
 </resources>

@@ -62,6 +62,9 @@ import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.MetadataSource
 import eu.kanade.tachiyomi.source.online.all.MergedSource
+import eu.kanade.tachiyomi.translation.ChapterPreTranslator
+import eu.kanade.tachiyomi.translation.ChapterTranslationState
+import eu.kanade.tachiyomi.translation.TranslationPreferences
 import eu.kanade.tachiyomi.ui.manga.RelatedManga.Companion.isLoading
 import eu.kanade.tachiyomi.ui.manga.RelatedManga.Companion.removeDuplicates
 import eu.kanade.tachiyomi.ui.manga.RelatedManga.Companion.sorted
@@ -96,6 +99,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapConcat
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -240,6 +244,8 @@ class MangaScreenModel(
     // KMK -->
     val useNewSourceNavigation by uiPreferences.useNewSourceNavigation.asState(screenModelScope)
     val themeCoverBased = uiPreferences.themeCoverBased.get()
+    private val chapterPreTranslator: ChapterPreTranslator by injectLazy()
+    private val translationPreferences: TranslationPreferences by injectLazy()
     // KMK <--
 
     val manga: Manga?
@@ -428,6 +434,9 @@ class MangaScreenModel(
         }
 
         observeDownloads()
+        // KMK -->
+        observeChapterTranslations()
+        // KMK <--
 
         screenModelScope.launchIO {
             val manga = getMangaAndChapters.awaitManga(mangaId)
@@ -1055,6 +1064,34 @@ class MangaScreenModel(
                 }
         }
     }
+
+    // KMK -->
+    private fun observeChapterTranslations() {
+        screenModelScope.launchIO {
+            state.first { it is State.Success }
+            chapterPreTranslator.states()
+                .catch { error -> logcat(LogPriority.ERROR, error) }
+                .flowWithLifecycle(lifecycle)
+                .collectLatest { translations ->
+                    updateSuccessState { it.copy(chapterTranslations = translations) }
+                }
+        }
+    }
+
+    fun translateChapters(chapters: List<Chapter>, translate: Boolean) {
+        if (!translate) {
+            chapterPreTranslator.cancel(chapters.map { it.id })
+        } else if (translationPreferences.isConfigured()) {
+            chapterPreTranslator.enqueue(chapters)
+        } else {
+            screenModelScope.launch {
+                snackbarHostState.showSnackbar(context.stringResource(KMR.strings.translation_not_configured))
+            }
+            return
+        }
+        toggleAllSelection(false)
+    }
+    // KMK <--
 
     private fun updateDownloadState(download: Download) {
         updateSuccessState { successState ->
@@ -2024,6 +2061,8 @@ class MangaScreenModel(
              */
             val relatedMangaCollection: List<RelatedManga>? = null,
             val seedColor: Color? = manga.asMangaCover().vibrantCoverColor?.let { Color(it) },
+            /** Chapters with a translation mark, by chapter id. */
+            val chapterTranslations: Map<Long, ChapterTranslationState> = emptyMap(),
             // KMK <--
         ) : State {
             // KMK -->

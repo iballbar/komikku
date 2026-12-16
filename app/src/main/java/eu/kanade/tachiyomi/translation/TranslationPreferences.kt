@@ -1,5 +1,8 @@
 package eu.kanade.tachiyomi.translation
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 
@@ -32,6 +35,17 @@ internal class TranslationPreferences(
             prompt = customPrompt.get(),
             ocrBase = ocrServerBase(ocrServerUrl.get()),
         )
+    }
+
+    fun fingerprintChanges(): Flow<String> {
+        return combine(
+            model.changes(),
+            targetLanguage.changes(),
+            customPrompt.changes(),
+            ocrServerUrl.changes(),
+        ) { model, language, prompt, ocrUrl ->
+            configFingerprint(model = model, language = language, prompt = prompt, ocrBase = ocrServerBase(ocrUrl))
+        }.distinctUntilChanged()
     }
 
     fun toConfig(useOcr: Boolean, apiKey: String): TranslationConfig {
