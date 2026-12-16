@@ -31,6 +31,9 @@ class VerticalReadingTest {
         )
         stripBubbles(pages).map { it.region.text } shouldBe listOf("right", "left", "lower", "next")
         stripBubbles(pages).map { it.top } shouldBe listOf(100, 100, 500, 1100)
+        // KMK -->
+        stripBubbles(pages).map { it.index } shouldBe listOf(0, 1, 2, 0)
+        // KMK <--
     }
 
     @Test

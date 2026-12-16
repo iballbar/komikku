@@ -19,6 +19,9 @@ internal data class StripPage(
 
 internal data class StripBubble(
     val pageKey: String,
+    // KMK -->
+    val index: Int,
+    // KMK <--
     val region: TranslationRegion,
     val top: Int,
     val bottom: Int,
@@ -27,9 +30,12 @@ internal data class StripBubble(
 internal fun stripBubbles(pages: List<StripPage>): List<StripBubble> =
     pages.takeWhile { it.regions != null }.flatMap { page -> page.bubbles() }
 
-private fun StripPage.bubbles(): List<StripBubble> = readingOrder(regions.orEmpty()).map { region ->
+// KMK -->
+private fun StripPage.bubbles(): List<StripBubble> = readingOrder(regions.orEmpty()).mapIndexed { index, region ->
     StripBubble(
         pageKey = key,
+        index = index,
+        // KMK <--
         region = region,
         top = top + (region.y * height).roundToInt(),
         bottom = top + ((region.y + region.height) * height).roundToInt(),
@@ -53,8 +59,10 @@ internal fun nextStripStep(
         if (page.regions == null) {
             return StripStep.WaitFor(page.key, (page.top - anchor).coerceAtLeast(0))
         }
-        for ((index, bubble) in page.bubbles().withIndex()) {
-            if (page.key to index in spoken || bubble.bottom <= 0) continue
+        // KMK -->
+        for (bubble in page.bubbles()) {
+            if (page.key to bubble.index in spoken || bubble.bottom <= 0) continue
+            // KMK <--
             val scrollBy = when {
                 bubble.top >= 0 && bubble.bottom <= viewportHeight -> 0
                 bubble.bottom - bubble.top > viewportHeight -> bubble.top.coerceAtLeast(0)

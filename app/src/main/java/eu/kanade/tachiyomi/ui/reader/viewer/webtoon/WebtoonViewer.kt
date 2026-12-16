@@ -83,12 +83,37 @@ class WebtoonViewer(
                 }
             }
             recycler.addOnScrollListener(listener)
-            continuation.invokeOnCancellation { recycler.removeOnScrollListener(listener) }
+            continuation.invokeOnCancellation {
+                recycler.post {
+                    recycler.stopScroll()
+                    recycler.removeOnScrollListener(listener)
+                }
+            }
             recycler.smoothScrollBy(0, dy)
             if (recycler.scrollState == RecyclerView.SCROLL_STATE_IDLE) {
                 recycler.removeOnScrollListener(listener)
                 if (continuation.isActive) continuation.resume(Unit)
             }
+        }
+    }
+
+    internal val isUserDragging: Boolean
+        get() = recycler.scrollState == RecyclerView.SCROLL_STATE_DRAGGING
+
+    internal suspend fun awaitUserScroll() {
+        suspendCancellableCoroutine<Unit> { continuation ->
+            val listener = object : RecyclerView.OnScrollListener() {
+                var dragged = isUserDragging
+                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                    if (newState == RecyclerView.SCROLL_STATE_DRAGGING) dragged = true
+                    if (dragged && newState == RecyclerView.SCROLL_STATE_IDLE) {
+                        recycler.removeOnScrollListener(this)
+                        if (continuation.isActive) continuation.resume(Unit)
+                    }
+                }
+            }
+            recycler.addOnScrollListener(listener)
+            continuation.invokeOnCancellation { recycler.post { recycler.removeOnScrollListener(listener) } }
         }
     }
 
