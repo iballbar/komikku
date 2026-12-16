@@ -17,14 +17,19 @@ import eu.kanade.presentation.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.manga.components.MangaChapterListItem
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.translation.ChapterPreTranslator
+import eu.kanade.tachiyomi.translation.ChapterTranslationState
 import eu.kanade.tachiyomi.ui.reader.chapter.ReaderChapterItem
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
 import eu.kanade.tachiyomi.util.lang.toRelativeString
 import exh.metadata.MetadataUtil
 import exh.source.isEhBasedManga
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.source.local.isLocal
@@ -52,6 +57,12 @@ fun ChapterListDialog(
     val state = rememberLazyListState(chapters.indexOfFirst { it.isCurrent }.coerceAtLeast(0))
     val downloadManager: DownloadManager = remember { Injekt.get() }
     val downloadQueueState by downloadManager.queueState.collectAsState()
+    // KMK -->
+    val translations by remember {
+        Injekt.get<ChapterPreTranslator>().states()
+            .catch { error -> logcat(LogPriority.ERROR, error) }
+    }.collectAsState(emptyMap())
+    // KMK <--
 
     AdaptiveSheet(
         onDismissRequest = onDismissRequest,
@@ -116,6 +127,9 @@ fun ChapterListDialog(
                     // KMK <--
                     downloadStateProvider = { downloadState },
                     downloadProgressProvider = { progress },
+                    // KMK -->
+                    translationState = translations[chapterItem.chapter.id] ?: ChapterTranslationState.None,
+                    // KMK <--
                     chapterSwipeStartAction = LibraryPreferences.ChapterSwipeAction.ToggleBookmark,
                     chapterSwipeEndAction = LibraryPreferences.ChapterSwipeAction.ToggleBookmark,
                     onLongClick = { /*TODO*/ },
