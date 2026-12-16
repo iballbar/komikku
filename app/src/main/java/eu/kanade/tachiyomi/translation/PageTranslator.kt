@@ -44,7 +44,10 @@ internal class PageTranslator(
     ): List<TranslationRegion> {
         // KMK -->
         val marked = regions.map { region ->
-            region.copy(original = !needsTranslation(region.text, config.language, config.readEnglish))
+            region.copy(
+                original = !needsTranslation(region.text, config.language, config.readEnglish),
+                source = dominantScript(region.text),
+            )
         }
         val pending = marked.mapIndexedNotNull { index, region ->
             if (!region.original) index to region else null

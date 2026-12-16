@@ -87,6 +87,17 @@ internal class PageTranslationController(
                 lastPage?.let(::onPageSelected)
             }
         }
+        scope.launch {
+            preferences.readEnglish.changes().collect {
+                val running = jobs.entries.filter { it.value.isActive }.map { it.key to it.value }
+                running.forEach { (_, job) -> job.cancel() }
+                running.forEach { (key, job) ->
+                    job.join()
+                    jobs.remove(key, job)
+                }
+                lastPage?.let(::onPageSelected)
+            }
+        }
         // KMK <--
         scope.launch {
             preferences.enabled.changes().collect { enabled ->
@@ -144,7 +155,11 @@ internal class PageTranslationController(
         val key = pageKey(page)
         if (jobs[key]?.isActive == true) return
         val ready = states[key]?.value as? PageTranslationState.Ready
-        if (ready != null && ready.fingerprint == preferences.fingerprint()) return
+        // KMK -->
+        if (ready != null && ready.fingerprint == preferences.fingerprint() &&
+            cachedPageValid(ready.page, preferences.readEnglish.get())
+        ) return
+        // KMK <--
         val previous = states[key]?.value as? PageTranslationState.Ready
         val job = scope.launch {
             update(key, PageTranslationState.Loading(previous?.page))
@@ -198,7 +213,9 @@ internal class PageTranslationController(
         val cacheKey = TranslationCacheKey(chapterId, fingerprint, sha256Hex(bytes))
         if (dropCached) cache.remove(cacheKey)
         val cached = cache.get(cacheKey)
-        if (cached != null) {
+        // KMK -->
+        if (cached != null && cachedPageValid(cached, preferences.readEnglish.get())) {
+            // KMK <--
             cache.put(cacheKey, cached, position)
             return ImageTranslation.Translated(cached, fingerprint)
         }

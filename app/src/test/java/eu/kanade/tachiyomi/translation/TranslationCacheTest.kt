@@ -47,6 +47,29 @@ class TranslationCacheTest {
         decodeChapter(encoded) shouldBe chapter
         decodeChapter(encoded.replace("\"original\":true,", ""))!!.pages["page"] shouldBe PAGE_A
     }
+    @Test
+    fun `cached page validity follows source and English preference`() {
+        val region = PAGE_A.regions.first()
+        fun page(source: PageScript?, original: Boolean) =
+            PAGE_A.copy(regions = listOf(region.copy(source = source, original = original)))
+        cachedPageValid(page(PageScript.Thai, true), false) shouldBe true
+        cachedPageValid(page(PageScript.Thai, true), true) shouldBe true
+        cachedPageValid(page(PageScript.Latin, true), false) shouldBe false
+        cachedPageValid(page(PageScript.Latin, true), true) shouldBe true
+        cachedPageValid(page(PageScript.Latin, false), false) shouldBe true
+        cachedPageValid(page(PageScript.Latin, false), true) shouldBe false
+        cachedPageValid(page(null, false), false) shouldBe true
+        cachedPageValid(page(null, false), true) shouldBe false
+    }
+
+    @Test
+    fun `source script survives cache and unknown source is ignored`() {
+        val page = PAGE_A.copy(regions = PAGE_A.regions.map { it.copy(source = PageScript.Latin) })
+        val encoded = encodeChapter(CachedChapter(pages = mapOf("page" to page)))
+        decodeChapter(encoded)!!.pages["page"] shouldBe page
+        decodeChapter(encoded.replace("\"source\":\"Latin\"", "\"source\":\"future\""))!!
+            .pages["page"] shouldBe PAGE_A
+    }
     // KMK <--
 
     @Test

@@ -41,9 +41,6 @@ internal class TranslationPreferences(
             language = targetLanguage.get(),
             prompt = customPrompt.get(),
             ocrBase = ocrServerBase(ocrServerUrl.get()),
-            // KMK -->
-            readEnglish = readEnglish.get(),
-            // KMK <--
         )
     }
 
@@ -54,9 +51,8 @@ internal class TranslationPreferences(
             customPrompt.changes(),
             ocrServerUrl.changes(),
             // KMK -->
-            readEnglish.changes(),
-        ) { model, language, prompt, ocrUrl, english ->
-            configFingerprint(model, language, prompt, ocrServerBase(ocrUrl), english)
+        ) { model, language, prompt, ocrUrl ->
+            configFingerprint(model, language, prompt, ocrServerBase(ocrUrl))
             // KMK <--
         }.distinctUntilChanged()
     }
