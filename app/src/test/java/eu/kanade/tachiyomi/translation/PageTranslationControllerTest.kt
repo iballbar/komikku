@@ -1,6 +1,5 @@
 package eu.kanade.tachiyomi.translation
 
-import android.content.res.Resources
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
@@ -8,8 +7,6 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkStatic
-import io.mockk.unmockkStatic
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -18,8 +15,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
-import org.junit.jupiter.api.AfterEach
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
@@ -37,18 +32,6 @@ class PageTranslationControllerTest {
 
     @Volatile
     private var visionAnswer = "first"
-
-    @BeforeEach
-    fun stubDisplay() {
-        // ImageUtil reads the display size when it loads, and Resources is only a stub in unit tests.
-        mockkStatic(Resources::class)
-        every { Resources.getSystem() } returns mockk(relaxed = true)
-    }
-
-    @AfterEach
-    fun unstubDisplay() {
-        unmockkStatic(Resources::class)
-    }
 
     @Test
     fun `a page the ocr server could not read is served from the cache on the next visit`() {
@@ -106,7 +89,10 @@ class PageTranslationControllerTest {
             every { ocrToken() } returns ""
         }
         // The real encoder decodes with android.graphics, which unit tests cannot run.
-        val encoder = mockk<PageImageEncoder> { every { encode(any()) } returns encodedPage() }
+        val encoder = mockk<PageImageEncoder> {
+            every { isAnimated(any()) } returns false
+            every { encode(any()) } returns encodedPage()
+        }
         val http = ocrServerWithoutText()
         return PageTranslationController(
             preferences = TranslationPreferences(store),

@@ -228,23 +228,53 @@ internal fun parseIndexedTranslations(body: String, regionCount: Int): Map<Int, 
     return if (oneBased) raw.mapKeys { it.key - 1 } else raw
 }
 
-/** A chapter's cached pages: `{"pages":{"<image sha256>":{"width","height","regions":[...]}}}`. */
-internal fun encodeChapter(pages: Map<String, TranslationPage>): String {
-    return buildJsonObject {
+/**
+ * Two lines: a header with the chapter's [ChapterProgress], `{"done":12,"total":40}`, then the
+ * chapter, `{"pages":{"<image sha256>":{"width","height","regions":[...]}},"images":["<sha256>",null]}`.
+ * The header lets the chapter list read a file's progress without decompressing the pages.
+ */
+internal fun encodeChapter(chapter: CachedChapter): String {
+    val progress = chapter.progress
+    val header = buildJsonObject {
+        put("done", progress.done)
+        put("total", progress.total)
+    }
+    val body = buildJsonObject {
         put(
             "pages",
             buildJsonObject {
-                pages.forEach { (imageSha256, page) -> put(imageSha256, encodePage(page)) }
+                chapter.pages.forEach { (imageSha256, page) -> put(imageSha256, encodePage(page)) }
             },
         )
-    }.toString()
+        put("images", buildJsonArray { chapter.images.forEach { add(JsonPrimitive(it)) } })
+    }
+    return "$header\n$body"
 }
 
-/** Null when [body] is not a whole chapter, so the caller can drop the file. */
-internal fun decodeChapter(body: String): Map<String, TranslationPage>? {
+/**
+ * Null when [text] is not a whole chapter, so the caller can drop the file. A file written before
+ * the header existed is one line without page positions, and still reads.
+ */
+internal fun decodeChapter(text: String): CachedChapter? {
     return try {
-        val pages = json.parseToJsonElement(body).jsonObject["pages"] as? JsonObject ?: return null
-        pages.mapValues { (_, page) -> decodePage(page as? JsonObject ?: return null) ?: return null }
+        val root = json.parseToJsonElement(text.substringAfter('\n')).jsonObject
+        val pages = root["pages"] as? JsonObject ?: return null
+        CachedChapter(
+            pages = pages.mapValues { (_, page) -> decodePage(page as? JsonObject ?: return null) ?: return null },
+            images = root.array("images").orEmpty().map { (it as? JsonPrimitive)?.contentOrNull },
+        )
+    } catch (_: Exception) {
+        null
+    }
+}
+
+/** Null for a line that is not a header, such as the single line of a file written before headers. */
+internal fun decodeChapterHeader(line: String): ChapterProgress? {
+    return try {
+        val root = json.parseToJsonElement(line).jsonObject
+        val done = root.float("done")?.toInt() ?: return null
+        val total = root.float("total")?.toInt() ?: return null
+        ChapterProgress(done, total)
     } catch (_: Exception) {
         null
     }

@@ -29,7 +29,7 @@ class TranslationCacheTest {
 
         val file = dir.listFiles()!!.single()
         val stored = GZIPInputStream(file.inputStream()).bufferedReader().use { it.readText() }
-        decodeChapter(stored)!!.values.toSet() shouldBe setOf(PAGE_A, PAGE_B)
+        decodeChapter(stored)!!.pages.values.toSet() shouldBe setOf(PAGE_A, PAGE_B)
 
         val restarted = openCache()
         restarted.get(key(chapterId = 1, image = "a")) shouldBe PAGE_A
@@ -129,7 +129,7 @@ class TranslationCacheTest {
             val cache = TranslationCache(File(dir, "measure-$index"))
             pages.forEach { (image, page) -> cache.put(TranslationCacheKey(1L, FINGERPRINT, image), page) }
 
-            val json = encodeChapter(pages).toByteArray().size.toLong()
+            val json = encodeChapter(CachedChapter(pages)).toByteArray().size.toLong()
             val gzip = cache.usage().bytes
             dynamicTest("$name: json $json B, gzip $gzip B, 100 chapters ${gzip * 100 / 1024} KiB") {
                 gzip shouldBeLessThan json

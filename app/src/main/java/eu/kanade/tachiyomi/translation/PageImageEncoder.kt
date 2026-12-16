@@ -6,12 +6,16 @@ import android.graphics.BitmapRegionDecoder
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import okio.Buffer
+import tachiyomi.core.common.util.system.ImageUtil
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 internal class PageImageEncoder {
+    fun isAnimated(bytes: ByteArray): Boolean = ImageUtil.isAnimatedAndSupported(Buffer().write(bytes))
+
     fun encode(bytes: ByteArray): EncodedPage {
         val sha = sha256Hex(bytes)
         val regionDecoder = decoder(bytes)

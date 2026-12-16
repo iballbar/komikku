@@ -18,8 +18,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import logcat.LogPriority
 import okhttp3.OkHttpClient
-import okio.Buffer
-import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -29,6 +27,17 @@ internal sealed interface PageTranslationState {
     data class Loading(val previous: TranslationPage? = null) : PageTranslationState
     data class Ready(val page: TranslationPage, val fingerprint: String) : PageTranslationState
     data object Failed : PageTranslationState
+}
+
+/** What became of one page image. */
+internal sealed interface ImageTranslation {
+    data class Translated(val page: TranslationPage, val fingerprint: String) : ImageTranslation
+
+    /** An animated image, which gets no overlay. */
+    data object Animated : ImageTranslation
+
+    /** Too large to send, or no endpoint or OCR server is set. */
+    data object Unusable : ImageTranslation
 }
 
 internal enum class OcrServerStatus {
@@ -147,21 +156,34 @@ internal class PageTranslationController(
             return
         }
         val bytes = open().use { it.readBytes() }
-        if (bytes.size > MAX_IMAGE_BYTES) {
-            update(key, PageTranslationState.Failed)
-            return
+        val state = when (val outcome = translateImage(chapterId(page), position(page), bytes, dropCached)) {
+            is ImageTranslation.Translated -> PageTranslationState.Ready(outcome.page, outcome.fingerprint)
+            ImageTranslation.Animated -> PageTranslationState.Idle
+            ImageTranslation.Unusable -> PageTranslationState.Failed
         }
-        if (ImageUtil.isAnimatedAndSupported(Buffer().write(bytes))) {
-            update(key, PageTranslationState.Idle)
-            return
-        }
+        update(key, state)
+    }
+
+    /**
+     * Translates one page image of a chapter, or serves it from the cache, and records the page's
+     * [position] in the chapter so the chapter list can count translated pages. The reader and
+     * pre-translation both come here, so they share the cache and the two request permits.
+     */
+    suspend fun translateImage(
+        chapterId: Long,
+        position: PagePosition?,
+        bytes: ByteArray,
+        dropCached: Boolean = false,
+    ): ImageTranslation {
+        if (bytes.size > MAX_IMAGE_BYTES) return ImageTranslation.Unusable
+        if (encoder.isAnimated(bytes)) return ImageTranslation.Animated
         val fingerprint = preferences.fingerprint()
-        val cacheKey = TranslationCacheKey(chapterId(page), fingerprint, sha256Hex(bytes))
+        val cacheKey = TranslationCacheKey(chapterId, fingerprint, sha256Hex(bytes))
         if (dropCached) cache.remove(cacheKey)
         val cached = cache.get(cacheKey)
         if (cached != null) {
-            update(key, PageTranslationState.Ready(cached, fingerprint))
-            return
+            cache.put(cacheKey, cached, position)
+            return ImageTranslation.Translated(cached, fingerprint)
         }
         val ocrBase = ocrServerBase(preferences.ocrServerUrl.get())
         val token = if (ocrBase.isNotEmpty()) secrets.ocrToken() else ""
@@ -170,10 +192,7 @@ internal class PageTranslationController(
             ocrStatusFlow.value = if (useOcr) OcrServerStatus.Ready else OcrServerStatus.Unreachable
         }
         val config = preferences.toConfig(useOcr = useOcr, apiKey = secrets.apiKey())
-        if (!config.useOcr && !config.visionConfigured) {
-            update(key, PageTranslationState.Failed)
-            return
-        }
+        if (!config.useOcr && !config.visionConfigured) return ImageTranslation.Unusable
         val encoded = encoder.encode(bytes)
         val outcome = permits.withPermit {
             PageTranslator(
@@ -181,8 +200,8 @@ internal class PageTranslationController(
                 ocr = if (useOcr) ocrHttp.recognizer(ocrBase, token) else null,
             ).translate(encoded, config)
         }
-        cache.put(cacheKey, outcome.page)
-        update(key, PageTranslationState.Ready(outcome.page, fingerprint))
+        cache.put(cacheKey, outcome.page, position)
+        return ImageTranslation.Translated(outcome.page, fingerprint)
     }
 
     private suspend fun awaitImage(page: ReaderPage): (() -> java.io.InputStream)? {
@@ -218,6 +237,12 @@ internal class PageTranslationController(
     }
 
     private fun chapterId(page: ReaderPage): Long = page.boundChapter()?.chapter?.id ?: 0L
+
+    /** Null once the reader has let go of the chapter's pages. */
+    private fun position(page: ReaderPage): PagePosition? {
+        val pages = page.boundChapter()?.pages ?: return null
+        return PagePosition(page.index, pages.count { it !is InsertPage })
+    }
 
     private companion object {
         const val PREFETCH_COUNT = 4
