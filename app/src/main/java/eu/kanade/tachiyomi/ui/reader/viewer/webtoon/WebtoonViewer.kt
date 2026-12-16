@@ -68,8 +68,16 @@ class WebtoonViewer(
             val child = recycler.getChildAt(index)
             val holder = recycler.getChildViewHolder(child) as? WebtoonPageHolder ?: return@mapNotNull null
             val page = holder.readerPage ?: return@mapNotNull null
-            StripPage("${page.chapter.chapter.id}:${page.index}", child.top, child.height, stripRegions(state(page)))
+            StripPage(page.stripKey(), child.top, child.height, stripRegions(state(page)))
         }.sortedBy { it.top }
+
+    internal fun stripReaderPage(key: String): ReaderPage? =
+        (0 until recycler.childCount).firstNotNullOfOrNull { index ->
+            val holder = recycler.getChildViewHolder(recycler.getChildAt(index)) as? WebtoonPageHolder
+            holder?.readerPage?.takeIf { it.stripKey() == key }
+        }
+
+    private fun ReaderPage.stripKey(): String = "${chapter.chapter.id}:$index"
 
     internal suspend fun smoothScrollByAndWait(dy: Int) {
         if (dy <= 0) return
@@ -99,6 +107,22 @@ class WebtoonViewer(
 
     internal val isUserDragging: Boolean
         get() = recycler.scrollState == RecyclerView.SCROLL_STATE_DRAGGING
+
+    internal suspend fun awaitUserDrag() {
+        if (isUserDragging) return
+        suspendCancellableCoroutine<Unit> { continuation ->
+            val listener = object : RecyclerView.OnScrollListener() {
+                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                    if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                        recycler.removeOnScrollListener(this)
+                        if (continuation.isActive) continuation.resume(Unit)
+                    }
+                }
+            }
+            recycler.addOnScrollListener(listener)
+            continuation.invokeOnCancellation { recycler.post { recycler.removeOnScrollListener(listener) } }
+        }
+    }
 
     internal suspend fun awaitUserScroll() {
         suspendCancellableCoroutine<Unit> { continuation ->

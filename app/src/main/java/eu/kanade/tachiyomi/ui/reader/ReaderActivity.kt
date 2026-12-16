@@ -90,8 +90,10 @@ import eu.kanade.tachiyomi.translation.PageTranslationController
 import eu.kanade.tachiyomi.translation.PageTranslationState
 import eu.kanade.tachiyomi.translation.ReadingSpeedDialog
 import eu.kanade.tachiyomi.translation.SpeechResult
+import eu.kanade.tachiyomi.translation.StripStep
 import eu.kanade.tachiyomi.translation.TranslationPreferences
 import eu.kanade.tachiyomi.translation.TranslationSpeech
+import eu.kanade.tachiyomi.translation.nextStripStep
 import eu.kanade.tachiyomi.translation.readingIntervalMillis
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.main.MainActivity
@@ -124,7 +126,10 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -191,6 +196,7 @@ class ReaderActivity : BaseActivity() {
     private var speechJob: Job? = null
     private val pageSpeech = MutableStateFlow<Triple<ReaderPage, PageTranslationState.Ready, Boolean>?>(null)
     private var speech: TranslationSpeech? = null
+    private val spokenBubbles = mutableSetOf<Pair<String, Int>>()
     // KMK <--
 
     // AM (CONNECTIONS) -->
@@ -842,28 +848,40 @@ class ReaderActivity : BaseActivity() {
     // KMK -->
     private fun observeAutoRead() {
         lifecycleScope.launch {
-            combine(selectedTranslationPage, autoRead, translationPreferences.enabled.changes()) { page, enabled, translation ->
-                page.takeIf { enabled && translation }
-            }.flatMapLatest { page ->
-                if (page == null) flowOf(null to null) else translationController.state(page).map { page to it }
-            }.collectLatest { (page, state) ->
+            combine(
+                selectedTranslationPage,
+                autoRead,
+                translationPreferences.enabled.changes(),
+                viewModel.state.map { it.viewer to it.viewerChapters?.currChapter }.distinctUntilChanged(),
+            ) { page, enabled, translation, (viewer, chapter) ->
+                when {
+                    !enabled || !translation -> null
+                    viewer is WebtoonViewer -> StripTarget(viewer, chapter)
+                    else -> page
+                }
+            }.distinctUntilChanged().flatMapLatest { target ->
+                if (target is ReaderPage) {
+                    translationController.state(target).map { target to it }
+                } else {
+                    flowOf(target to null)
+                }
+            }.collectLatest { (target, state) ->
                 speechJob?.cancel()
                 speech?.stop()
                 pageSpeech.value = null
+                if (!autoRead.value) spokenBubbles.clear()
+                if (target is StripTarget) {
+                    speechJob = lifecycleScope.launch { readStrip(target.viewer) }
+                    return@collectLatest
+                }
+                val page = target as? ReaderPage
                 if (page != null && state is PageTranslationState.Ready && autoRead.value) {
                     val job = lifecycleScope.launch {
                         val engine = speech ?: TranslationSpeech(this@ReaderActivity).also { speech = it }
                         val result = engine.speak(state.page.regions, translationPreferences.targetLanguage.get()) {
                             translationPreferences.speechRate.get() / 10f
                         }
-                        if (result != SpeechResult.Success) {
-                            if (result is SpeechResult.VoiceMissing) {
-                                toast(stringResource(KMR.strings.translation_voice_missing_language, result.locale.getDisplayLanguage()))
-                            } else {
-                                toast(KMR.strings.translation_speech_failed)
-                            }
-                            autoRead.value = false
-                        }
+                        if (result != SpeechResult.Success) onSpeechError(result)
                     }
                     speechJob = job
                     pageSpeech.value = Triple(page, state, false)
@@ -876,6 +894,67 @@ class ReaderActivity : BaseActivity() {
             }
         }
     }
+
+    private fun onSpeechError(result: SpeechResult) {
+        if (result is SpeechResult.VoiceMissing) {
+            toast(stringResource(KMR.strings.translation_voice_missing_language, result.locale.getDisplayLanguage()))
+        } else {
+            toast(KMR.strings.translation_speech_failed)
+        }
+        autoRead.value = false
+    }
+
+    private suspend fun readStrip(viewer: WebtoonViewer) {
+        val onScreen = viewer.stripPages { PageTranslationState.Idle }.mapTo(HashSet()) { it.key }
+        spokenBubbles.retainAll { it.first in onScreen }
+        while (true) {
+            coroutineScope {
+                val steps = launch { readStripSteps(viewer) }
+                viewer.awaitUserDrag()
+                steps.cancel()
+                speech?.stop()
+            }
+            viewer.awaitUserScroll()
+        }
+    }
+
+    private suspend fun readStripSteps(viewer: WebtoonViewer) {
+        while (true) {
+            val pages = viewer.stripPages { translationController.state(it).value }
+            when (val step = nextStripStep(pages, viewer.viewportHeight, spokenBubbles)) {
+                is StripStep.Speak -> {
+                    viewer.smoothScrollByAndWait(step.scrollBy)
+                    val engine = speech ?: TranslationSpeech(this).also { speech = it }
+                    val result = engine.speakOne(step.bubble.region, translationPreferences.targetLanguage.get()) {
+                        translationPreferences.speechRate.get() / 10f
+                    }
+                    currentCoroutineContext().ensureActive()
+                    if (result != SpeechResult.Success) {
+                        onSpeechError(result)
+                        return
+                    }
+                    spokenBubbles += step.bubble.pageKey to step.bubble.index
+                }
+                is StripStep.WaitFor -> {
+                    viewer.smoothScrollByAndWait(step.scrollBy)
+                    viewer.stripReaderPage(step.pageKey)?.let { page ->
+                        translationController.state(page).first { it !is PageTranslationState.Loading }
+                    }
+                }
+                StripStep.End -> {
+                    if (viewModel.state.value.autoScroll && !viewModel.state.value.menuVisible) {
+                        val interval = readerPreferences.autoscrollInterval.get().toDouble().seconds
+                        viewer.linearScroll(interval)
+                        delay(interval)
+                    } else {
+                        delay(500)
+                    }
+                }
+            }
+        }
+    }
+
+    private data class StripTarget(val viewer: WebtoonViewer, val chapter: ReaderChapter?)
     // KMK <--
 
     // EXH -->
@@ -891,6 +970,10 @@ class ReaderActivity : BaseActivity() {
                             if (!viewModel.state.value.menuVisible) {
                                 // KMK -->
                                 val viewer = viewModel.state.value.viewer
+                                if (viewer is WebtoonViewer && autoRead.value && translationPreferences.enabled.get()) {
+                                    delay(100)
+                                    continue
+                                }
                                 val textAware = translationPreferences.textAwareScroll.get() &&
                                     translationPreferences.enabled.get()
                                 val page = selectedTranslationPage.value
