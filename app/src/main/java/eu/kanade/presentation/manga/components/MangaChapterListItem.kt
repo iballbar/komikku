@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.data.download.model.Download
+import eu.kanade.tachiyomi.translation.ChapterTranslationState
 import me.saket.swipe.SwipeableActionsBox
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
@@ -61,6 +62,10 @@ fun MangaChapterListItem(
     downloadIndicatorEnabled: Boolean,
     downloadStateProvider: () -> Download.State,
     downloadProgressProvider: () -> Int,
+    // KMK -->
+    translationState: ChapterTranslationState = ChapterTranslationState.None,
+    onTranslationClick: (() -> Unit)? = null,
+    // KMK <--
     chapterSwipeStartAction: LibraryPreferences.ChapterSwipeAction,
     chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
     onLongClick: () -> Unit,
@@ -199,6 +204,13 @@ fun MangaChapterListItem(
                 }
             }
 
+            // KMK -->
+            ChapterTranslationIndicator(
+                state = translationState,
+                modifier = Modifier.padding(start = 4.dp),
+                onClick = onTranslationClick,
+            )
+            // KMK <--
             ChapterDownloadIndicator(
                 enabled = downloadIndicatorEnabled,
                 modifier = Modifier.padding(start = 4.dp),

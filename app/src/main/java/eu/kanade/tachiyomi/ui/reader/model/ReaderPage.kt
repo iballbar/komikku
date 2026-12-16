@@ -19,6 +19,11 @@ open class ReaderPage(
 
     open lateinit var chapter: ReaderChapter
 
+    // KMK -->
+    /** Null until the loader assigns a chapter. The lateinit check is only visible inside this class. */
+    fun boundChapter(): ReaderChapter? = if (::chapter.isInitialized) chapter else null
+    // KMK <--
+
     /** Value to check if a page is too wide to be doubled up */
     var fullPage: Boolean = false
         set(value) {
