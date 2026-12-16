@@ -855,13 +855,11 @@ class ReaderActivity : BaseActivity() {
                         val engine = speech ?: TranslationSpeech(this@ReaderActivity).also { speech = it }
                         val result = engine.speak(state.page.regions) { translationPreferences.speechRate.get() / 10f }
                         if (result != SpeechResult.Success) {
-                            toast(
-                                if (result == SpeechResult.VoiceMissing) {
-                                    KMR.strings.translation_voice_missing
-                                } else {
-                                    KMR.strings.translation_speech_failed
-                                },
-                            )
+                            if (result is SpeechResult.VoiceMissing) {
+                                toast(stringResource(KMR.strings.translation_voice_missing_language, result.locale.getDisplayLanguage()))
+                            } else {
+                                toast(KMR.strings.translation_speech_failed)
+                            }
                             autoRead.value = false
                         }
                     }

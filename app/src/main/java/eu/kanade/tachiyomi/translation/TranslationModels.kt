@@ -6,6 +6,9 @@ internal data class TranslationRegion(
     val y: Float,
     val width: Float,
     val height: Float,
+    // KMK -->
+    val original: Boolean = false,
+    // KMK <--
 )
 
 internal data class TranslationPage(
@@ -62,6 +65,9 @@ internal data class TranslationConfig(
     val customPrompt: String,
     val ocrBase: String,
     val useOcr: Boolean,
+    // KMK -->
+    val readEnglish: Boolean = false,
+    // KMK <--
 ) {
     val visionConfigured: Boolean
         get() = baseUrl.isNotBlank() && model.isNotBlank()

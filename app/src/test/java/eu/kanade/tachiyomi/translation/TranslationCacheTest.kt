@@ -38,6 +38,17 @@ class TranslationCacheTest {
         restarted.get(key(chapterId = 1, image = "a", language = "English")) shouldBe null
     }
 
+    // KMK -->
+    @Test
+    fun `original regions survive cache and old entries default to translated`() {
+        val original = PAGE_A.copy(regions = PAGE_A.regions.map { it.copy(original = true) })
+        val chapter = CachedChapter(pages = mapOf("page" to original))
+        val encoded = encodeChapter(chapter)
+        decodeChapter(encoded) shouldBe chapter
+        decodeChapter(encoded.replace("\"original\":true,", ""))!!.pages["page"] shouldBe PAGE_A
+    }
+    // KMK <--
+
     @Test
     fun `the least recently used chapter goes once a hundred are kept`() {
         val cache = openCache()

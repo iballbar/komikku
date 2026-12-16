@@ -250,6 +250,43 @@ class PageTranslationTest {
         Unit
     }
 
+    // KMK -->
+    @Test
+    fun `read English decision preserves Thai and translates unsupported scripts`() {
+        needsTranslation("สวัสดี", "Thai", false) shouldBe false
+        needsTranslation("Hello", "Thai", false) shouldBe true
+        needsTranslation("Hello", "Thai", true) shouldBe false
+        needsTranslation("こんにちは", "Thai", true) shouldBe true
+        needsTranslation("???", "Thai", true) shouldBe true
+    }
+
+    @Test
+    fun `speech locales match original scripts`() {
+        speechLocale(PageScript.Thai).toLanguageTag() shouldBe "th-TH"
+        speechLocale(PageScript.Latin).toLanguageTag() shouldBe "en-US"
+    }
+
+    @Test
+    fun `English OCR skips or calls translation according to setting`() = runBlocking<Unit> {
+        var calls = 0
+        val translator = PageTranslator(
+            vision = VisionChat {
+                calls++
+                """{"translations":[{"index":0,"text":"สวัสดี"}]}"""
+            },
+            ocr = SliceOcr { listOf(OcrLine("Hello", 0.95f, 10f, 20f, 200f, 80f)) },
+        )
+        val config = sampleConfig(useOcr = true)
+        val original = translator.translate(samplePage(), config.copy(readEnglish = true))
+        calls shouldBe 0
+        original.page.regions.single().original shouldBe true
+        val translated = translator.translate(samplePage(), config)
+        calls shouldBe 1
+        translated.page.regions.single().text shouldBe "สวัสดี"
+        translated.page.regions.single().original shouldBe false
+    }
+    // KMK <--
+
     private fun samplePage(): EncodedPage {
         val slice = PageGeometry.Slice(0, 0, 1000)
         return EncodedPage(

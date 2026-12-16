@@ -71,6 +71,18 @@ internal class PageTranslationController(
     val ocrStatus: StateFlow<OcrServerStatus> = ocrStatusFlow.asStateFlow()
 
     init {
+        // KMK -->
+        scope.launch {
+            preferences.fingerprintChanges().collect {
+                val running = jobs.values.toList()
+                running.forEach { it.cancel() }
+                running.forEach { it.join() }
+                jobs.clear()
+                states.values.forEach { it.value = PageTranslationState.Idle }
+                lastPage?.let(::onPageSelected)
+            }
+        }
+        // KMK <--
         scope.launch {
             preferences.enabled.changes().collect { enabled ->
                 val page = lastPage ?: return@collect

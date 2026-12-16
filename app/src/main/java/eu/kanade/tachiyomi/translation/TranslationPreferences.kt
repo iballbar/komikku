@@ -13,6 +13,7 @@ internal class TranslationPreferences(
     val textAwareScroll = preferenceStore.getBoolean("kmk_translation_text_aware_scroll", false)
     val speechRate = preferenceStore.getInt("kmk_translation_speech_rate", 10)
     val readingSpeed = preferenceStore.getInt("kmk_translation_reading_speed", 15)
+    val readEnglish = preferenceStore.getBoolean("kmk_translation_read_english", false)
     // KMK <--
 
     val enabled: Preference<Boolean> = preferenceStore.getBoolean("kmk_translation_enabled", false)
@@ -40,6 +41,9 @@ internal class TranslationPreferences(
             language = targetLanguage.get(),
             prompt = customPrompt.get(),
             ocrBase = ocrServerBase(ocrServerUrl.get()),
+            // KMK -->
+            readEnglish = readEnglish.get(),
+            // KMK <--
         )
     }
 
@@ -49,8 +53,11 @@ internal class TranslationPreferences(
             targetLanguage.changes(),
             customPrompt.changes(),
             ocrServerUrl.changes(),
-        ) { model, language, prompt, ocrUrl ->
-            configFingerprint(model = model, language = language, prompt = prompt, ocrBase = ocrServerBase(ocrUrl))
+            // KMK -->
+            readEnglish.changes(),
+        ) { model, language, prompt, ocrUrl, english ->
+            configFingerprint(model, language, prompt, ocrServerBase(ocrUrl), english)
+            // KMK <--
         }.distinctUntilChanged()
     }
 
@@ -63,6 +70,9 @@ internal class TranslationPreferences(
             customPrompt = customPrompt.get(),
             ocrBase = ocrServerBase(ocrServerUrl.get()),
             useOcr = useOcr,
+            // KMK -->
+            readEnglish = readEnglish.get(),
+            // KMK <--
         )
     }
 }

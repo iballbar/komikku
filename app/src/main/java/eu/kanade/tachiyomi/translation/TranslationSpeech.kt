@@ -9,7 +9,11 @@ import java.util.Locale
 import java.util.UUID
 
 // KMK -->
-internal enum class SpeechResult { Success, VoiceMissing, Failed }
+internal sealed interface SpeechResult {
+    data object Success : SpeechResult
+    data class VoiceMissing(val locale: Locale) : SpeechResult
+    data object Failed : SpeechResult
+}
 // KMK <--
 
 internal class TranslationSpeech(context: Context) {
@@ -45,10 +49,11 @@ internal class TranslationSpeech(context: Context) {
     // KMK -->
     suspend fun speak(regions: List<TranslationRegion>, rate: () -> Float): SpeechResult {
         if (!initialized.await()) return SpeechResult.Failed
-        if (engine.setLanguage(Locale.forLanguageTag("th-TH")) < TextToSpeech.LANG_AVAILABLE) {
-            return SpeechResult.VoiceMissing
-        }
         for (region in readingOrder(regions)) {
+            val locale = speechLocale(if (region.original) dominantScript(region.text) else PageScript.Thai)
+            if (engine.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE) {
+                return SpeechResult.VoiceMissing(locale)
+            }
             val id = UUID.randomUUID().toString()
             val finished = CompletableDeferred<Boolean>()
             synchronized(this) { pending = id to finished }
