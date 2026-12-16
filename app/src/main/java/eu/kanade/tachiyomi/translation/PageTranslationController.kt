@@ -73,12 +73,17 @@ internal class PageTranslationController(
     init {
         // KMK -->
         scope.launch {
-            preferences.fingerprintChanges().collect {
-                val running = jobs.values.toList()
-                running.forEach { it.cancel() }
-                running.forEach { it.join() }
-                jobs.clear()
-                states.values.forEach { it.value = PageTranslationState.Idle }
+            preferences.fingerprintChanges().collect { fingerprint ->
+                val running = jobs.entries.map { it.key to it.value }
+                running.forEach { (_, job) -> job.cancel() }
+                running.forEach { (key, job) ->
+                    job.join()
+                    jobs.remove(key, job)
+                }
+                states.values.forEach { state ->
+                    val ready = state.value as? PageTranslationState.Ready
+                    if (ready?.fingerprint != fingerprint) state.value = PageTranslationState.Idle
+                }
                 lastPage?.let(::onPageSelected)
             }
         }
