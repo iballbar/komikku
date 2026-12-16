@@ -1329,16 +1329,6 @@ private fun SharedMangaBottomActionMenu(
     )
 }
 
-// KMK -->
-private fun ChapterTranslationState.canStart(): Boolean {
-    return this == ChapterTranslationState.None || this is ChapterTranslationState.Partial
-}
-
-private fun ChapterTranslationState.canStop(): Boolean {
-    return this == ChapterTranslationState.Queued || this is ChapterTranslationState.Running
-}
-// KMK <--
-
 private fun LazyListScope.sharedChapterItems(
     manga: Manga,
     mergedData: MergedMangaData?,

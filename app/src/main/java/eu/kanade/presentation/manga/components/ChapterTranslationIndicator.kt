@@ -1,6 +1,7 @@
 package eu.kanade.presentation.manga.components
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -14,12 +15,14 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -32,15 +35,17 @@ import tachiyomi.presentation.core.i18n.stringResource
 /**
  * A small translate icon beside the download indicator: a ring while the chapter waits or
  * translates, the page count while it is partly done, and the icon alone once every page is
- * translated under the current settings.
+ * translated under the current settings. With [onClick], a chapter with nothing translated shows
+ * a faded icon, and tapping starts or stops its translation.
  */
 @Composable
 fun ChapterTranslationIndicator(
     state: ChapterTranslationState,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
 ) {
     val (done, total) = when (state) {
-        ChapterTranslationState.None -> return
+        ChapterTranslationState.None -> if (onClick == null) return else 0 to 0
         is ChapterTranslationState.Running -> state.done to state.total
         is ChapterTranslationState.Partial -> state.done to state.total
         ChapterTranslationState.Queued, ChapterTranslationState.Translated -> 0 to 0
@@ -48,11 +53,26 @@ fun ChapterTranslationIndicator(
     val description = when (state) {
         ChapterTranslationState.Translated -> stringResource(KMR.strings.chapter_translated)
         ChapterTranslationState.Queued -> stringResource(KMR.strings.chapter_translation_queued)
+        ChapterTranslationState.None -> stringResource(KMR.strings.action_translate_chapters)
         else -> stringResource(KMR.strings.chapter_translation_progress, done, total)
+    }
+    val clickLabel = if (state.canStop()) {
+        stringResource(KMR.strings.action_stop_translating)
+    } else {
+        stringResource(KMR.strings.action_translate_chapters)
     }
     val color = MaterialTheme.colorScheme.primary
     Row(
         modifier = modifier
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
             .height(IconButtonTokens.StateLayerSize)
             .semantics(mergeDescendants = true) { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically,
@@ -101,7 +121,11 @@ fun ChapterTranslationIndicator(
                 imageVector = Icons.Outlined.Translate,
                 contentDescription = null,
                 modifier = Modifier.size(if (inRing) 14.dp else 20.dp),
-                tint = if (state is ChapterTranslationState.Partial) color.copy(alpha = SECONDARY_ALPHA) else color,
+                tint = when (state) {
+                    ChapterTranslationState.None -> LocalContentColor.current.copy(alpha = SECONDARY_ALPHA)
+                    is ChapterTranslationState.Partial -> color.copy(alpha = SECONDARY_ALPHA)
+                    else -> color
+                },
             )
         }
     }

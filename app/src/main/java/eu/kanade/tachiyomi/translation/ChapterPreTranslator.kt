@@ -39,6 +39,12 @@ sealed interface ChapterTranslationState {
     data class Partial(val done: Int, val total: Int) : ChapterTranslationState
 
     data object Translated : ChapterTranslationState
+
+    /** Translating it would add pages: none or only some of them are translated. */
+    fun canStart(): Boolean = this == None || this is Partial
+
+    /** It waits or translates, so it can be cancelled. */
+    fun canStop(): Boolean = this == Queued || this is Running
 }
 
 internal enum class PreTranslationPhase {

@@ -19,9 +19,11 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.translation.ChapterPreTranslator
 import eu.kanade.tachiyomi.translation.ChapterTranslationState
+import eu.kanade.tachiyomi.translation.TranslationPreferences
 import eu.kanade.tachiyomi.ui.reader.chapter.ReaderChapterItem
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
 import eu.kanade.tachiyomi.util.lang.toRelativeString
+import eu.kanade.tachiyomi.util.system.toast
 import exh.metadata.MetadataUtil
 import exh.source.isEhBasedManga
 import kotlinx.collections.immutable.ImmutableList
@@ -32,6 +34,7 @@ import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -58,8 +61,10 @@ fun ChapterListDialog(
     val downloadManager: DownloadManager = remember { Injekt.get() }
     val downloadQueueState by downloadManager.queueState.collectAsState()
     // KMK -->
+    val preTranslator = remember { Injekt.get<ChapterPreTranslator>() }
+    val translationPreferences = remember { Injekt.get<TranslationPreferences>() }
     val translations by remember {
-        Injekt.get<ChapterPreTranslator>().states()
+        preTranslator.states()
             .catch { error -> logcat(LogPriority.ERROR, error) }
     }.collectAsState(emptyMap())
     // KMK <--
@@ -99,6 +104,9 @@ fun ChapterListDialog(
                     downloaded -> Download.State.DOWNLOADED
                     else -> Download.State.NOT_DOWNLOADED
                 }
+                // KMK -->
+                val translationState = translations[chapterItem.chapter.id] ?: ChapterTranslationState.None
+                // KMK <--
                 MangaChapterListItem(
                     title = chapterItem.chapter.name,
                     date = chapterItem.chapter.dateUpload
@@ -128,7 +136,22 @@ fun ChapterListDialog(
                     downloadStateProvider = { downloadState },
                     downloadProgressProvider = { progress },
                     // KMK -->
-                    translationState = translations[chapterItem.chapter.id] ?: ChapterTranslationState.None,
+                    translationState = translationState,
+                    onTranslationClick = when {
+                        translationState.canStart() -> {
+                            {
+                                if (translationPreferences.isConfigured()) {
+                                    preTranslator.enqueue(listOf(chapterItem.chapter))
+                                } else {
+                                    context.toast(KMR.strings.translation_not_configured)
+                                }
+                            }
+                        }
+                        translationState.canStop() -> {
+                            { preTranslator.cancel(listOf(chapterItem.chapter.id)) }
+                        }
+                        else -> null
+                    },
                     // KMK <--
                     chapterSwipeStartAction = LibraryPreferences.ChapterSwipeAction.ToggleBookmark,
                     chapterSwipeEndAction = LibraryPreferences.ChapterSwipeAction.ToggleBookmark,

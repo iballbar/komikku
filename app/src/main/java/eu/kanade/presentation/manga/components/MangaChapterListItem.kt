@@ -64,6 +64,7 @@ fun MangaChapterListItem(
     downloadProgressProvider: () -> Int,
     // KMK -->
     translationState: ChapterTranslationState = ChapterTranslationState.None,
+    onTranslationClick: (() -> Unit)? = null,
     // KMK <--
     chapterSwipeStartAction: LibraryPreferences.ChapterSwipeAction,
     chapterSwipeEndAction: LibraryPreferences.ChapterSwipeAction,
@@ -207,6 +208,7 @@ fun MangaChapterListItem(
             ChapterTranslationIndicator(
                 state = translationState,
                 modifier = Modifier.padding(start = 4.dp),
+                onClick = onTranslationClick,
             )
             // KMK <--
             ChapterDownloadIndicator(
