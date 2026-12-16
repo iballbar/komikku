@@ -93,7 +93,7 @@ class WebtoonViewer(
             recycler.addOnScrollListener(listener)
             continuation.invokeOnCancellation {
                 recycler.post {
-                    recycler.stopScroll()
+                    if (!isUserDragging) recycler.stopScroll()
                     recycler.removeOnScrollListener(listener)
                 }
             }
@@ -125,12 +125,11 @@ class WebtoonViewer(
     }
 
     internal suspend fun awaitUserScroll() {
+        if (recycler.scrollState == RecyclerView.SCROLL_STATE_IDLE) return
         suspendCancellableCoroutine<Unit> { continuation ->
             val listener = object : RecyclerView.OnScrollListener() {
-                var dragged = isUserDragging
                 override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                    if (newState == RecyclerView.SCROLL_STATE_DRAGGING) dragged = true
-                    if (dragged && newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                         recycler.removeOnScrollListener(this)
                         if (continuation.isActive) continuation.resume(Unit)
                     }
