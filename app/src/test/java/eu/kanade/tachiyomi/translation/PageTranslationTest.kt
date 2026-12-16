@@ -271,6 +271,19 @@ class PageTranslationTest {
     }
 
     @Test
+    fun `vision regions remain cacheable with English reading enabled`() = runBlocking<Unit> {
+        val translator = PageTranslator(
+            vision = VisionChat {
+                """{"regions":[{"text":"translated","x":0.2,"y":0.2,"width":0.4,"height":0.1}]}"""
+            },
+        )
+        val page = translator.translate(samplePage(), sampleConfig(useOcr = false)).page
+        page.regions.size shouldBe 1
+        page.regions.all { it.source == PageScript.Unknown } shouldBe true
+        cachedPageValid(page, true) shouldBe true
+    }
+
+    @Test
     fun `English OCR skips or calls translation according to setting`() = runBlocking<Unit> {
         var calls = 0
         val translator = PageTranslator(

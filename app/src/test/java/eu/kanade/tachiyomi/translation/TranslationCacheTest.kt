@@ -63,6 +63,13 @@ class TranslationCacheTest {
     }
 
     @Test
+    fun `vision pages remain valid with either English setting`() {
+        val page = PAGE_A.copy(regions = PAGE_A.regions.map { it.copy(source = PageScript.Unknown) })
+        cachedPageValid(page, false) shouldBe true
+        cachedPageValid(page, true) shouldBe true
+    }
+
+    @Test
     fun `source script survives cache and unknown source is ignored`() {
         val page = PAGE_A.copy(regions = PAGE_A.regions.map { it.copy(source = PageScript.Latin) })
         val encoded = encodeChapter(CachedChapter(pages = mapOf("page" to page)))

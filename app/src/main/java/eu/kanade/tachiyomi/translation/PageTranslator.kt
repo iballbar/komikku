@@ -77,7 +77,10 @@ internal class PageTranslator(
             val prompt = visionUserPrompt(config.language, config.customPrompt, slice.slice, encoded.height)
             val raw = complete(config, visionSystemPrompt(), prompt, listOf(slice.jpeg), allowTextOnlyRetry = false)
             val parsed = parseVisionRegions(raw, slice.outputWidth, slice.outputHeight)
+            // KMK -->
             placeSliceRegions(encoded.width, encoded.height, slice.slice, slices, parsed)
+                .map { it.copy(source = PageScript.Unknown) }
+            // KMK <--
         }
         return TranslationPage(encoded.width, encoded.height, regions)
     }
