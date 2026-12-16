@@ -304,5 +304,6 @@
     <string name="translation_auto_read_start">Start reading translation aloud</string>
     <string name="translation_auto_read_stop">Stop reading translation aloud</string>
     <string name="translation_voice_missing">Thai text-to-speech is unavailable. Install a Thai voice in Android text-to-speech settings.</string>
+    <string name="translation_speech_failed">Text-to-speech failed. Try again or check your Android text-to-speech settings.</string>
     <string name="translation_reading_controls">Translation reading speeds</string>
 </resources>

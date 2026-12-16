@@ -8,53 +8,71 @@ import kotlinx.coroutines.CompletableDeferred
 import java.util.Locale
 import java.util.UUID
 
+// KMK -->
+internal enum class SpeechResult { Success, VoiceMissing, Failed }
+// KMK <--
+
 internal class TranslationSpeech(context: Context) {
     private val initialized = CompletableDeferred<Boolean>()
     private val engine = TextToSpeech(context) { initialized.complete(it == TextToSpeech.SUCCESS) }
-    private var pending: Pair<String, CompletableDeferred<Unit>>? = null
+    // KMK -->
+    private var pending: Pair<String, CompletableDeferred<Boolean>>? = null
+    // KMK <--
 
     init {
         engine.setOnUtteranceProgressListener(
             object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String) = Unit
-                override fun onDone(utteranceId: String) = complete(utteranceId)
+                // KMK -->
+                override fun onDone(utteranceId: String) = complete(utteranceId, true)
+                // KMK <--
 
                 @Deprecated("Deprecated in Android")
-                override fun onError(utteranceId: String) = complete(utteranceId)
-                override fun onError(utteranceId: String, errorCode: Int) = complete(utteranceId)
-                override fun onStop(utteranceId: String, interrupted: Boolean) = complete(utteranceId)
+                // KMK -->
+                override fun onError(utteranceId: String) = complete(utteranceId, false)
+                override fun onError(utteranceId: String, errorCode: Int) = complete(utteranceId, false)
+                override fun onStop(utteranceId: String, interrupted: Boolean) = complete(utteranceId, false)
+                // KMK <--
             },
         )
     }
 
     @Synchronized
-    private fun complete(id: String) {
-        pending?.takeIf { it.first == id }?.second?.complete(Unit)
+    private fun complete(id: String, success: Boolean) {
+        pending?.takeIf { it.first == id }?.second?.complete(success)
     }
 
-    suspend fun speak(regions: List<TranslationRegion>, rate: () -> Float): Boolean {
-        if (!initialized.await() || engine.setLanguage(Locale.forLanguageTag("th-TH")) < TextToSpeech.LANG_AVAILABLE) {
-            return false
+    // KMK -->
+    suspend fun speak(regions: List<TranslationRegion>, rate: () -> Float): SpeechResult {
+        if (!initialized.await()) return SpeechResult.Failed
+        if (engine.setLanguage(Locale.forLanguageTag("th-TH")) < TextToSpeech.LANG_AVAILABLE) {
+            return SpeechResult.VoiceMissing
         }
         for (region in readingOrder(regions)) {
             val id = UUID.randomUUID().toString()
-            val finished = CompletableDeferred<Unit>()
+            val finished = CompletableDeferred<Boolean>()
             synchronized(this) { pending = id to finished }
             engine.setSpeechRate(rate())
-            if (engine.speak(region.text, TextToSpeech.QUEUE_FLUSH, Bundle(), id) == TextToSpeech.ERROR) return false
+            if (engine.speak(region.text, TextToSpeech.QUEUE_FLUSH, Bundle(), id) == TextToSpeech.ERROR) {
+                synchronized(this) { if (pending?.first == id) pending = null }
+                return SpeechResult.Failed
+            }
             try {
-                finished.await()
+                if (!finished.await()) return SpeechResult.Failed
             } finally {
                 synchronized(this) { if (pending?.first == id) pending = null }
             }
         }
-        return true
+        return SpeechResult.Success
     }
+    // KMK <--
 
     fun stop() {
         engine.stop()
         synchronized(this) {
-            pending?.second?.complete(Unit)
+            // KMK -->
+            pending?.second?.complete(false)
+            // KMK <--
             pending = null
         }
     }

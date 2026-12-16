@@ -14,6 +14,9 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Translate
+// KMK -->
+import androidx.compose.material.icons.outlined.Tune
+// KMK <--
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +60,7 @@ fun ReaderBottomBar(
     // SY <--
     // KMK -->
     translationShown: Boolean,
+    translationEnabled: Boolean,
     onToggleTranslation: () -> Unit,
     autoRead: Boolean,
     onToggleAutoRead: () -> Unit,
@@ -204,21 +208,23 @@ fun ReaderBottomBar(
         // KMK <--
 
         // KMK -->
-        IconButton(onClick = onToggleAutoRead) {
-            Icon(
-                imageVector = if (autoRead) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
-                contentDescription = stringResource(
-                    if (autoRead) KMR.strings.translation_auto_read_stop else KMR.strings.translation_auto_read_start,
-                ),
-                tint = iconColor,
-            )
-        }
-        IconButton(onClick = onReadingControls) {
-            Icon(
-                imageVector = Icons.Outlined.Settings,
-                contentDescription = stringResource(KMR.strings.translation_reading_controls),
-                tint = iconColor,
-            )
+        if (translationEnabled) {
+            IconButton(onClick = onToggleAutoRead) {
+                Icon(
+                    imageVector = if (autoRead) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                    contentDescription = stringResource(
+                        if (autoRead) KMR.strings.translation_auto_read_stop else KMR.strings.translation_auto_read_start,
+                    ),
+                    tint = iconColor,
+                )
+            }
+            IconButton(onClick = onReadingControls) {
+                Icon(
+                    imageVector = Icons.Outlined.Tune,
+                    contentDescription = stringResource(KMR.strings.translation_reading_controls),
+                    tint = iconColor,
+                )
+            }
         }
         // KMK <--
         IconButton(onClick = onClickSettings) {

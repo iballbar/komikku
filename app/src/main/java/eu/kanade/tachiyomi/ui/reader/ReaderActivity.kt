@@ -90,6 +90,7 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.translation.PageTranslationController
 import eu.kanade.tachiyomi.translation.PageTranslationState
 import eu.kanade.tachiyomi.translation.ReadingSpeedDialog
+import eu.kanade.tachiyomi.translation.SpeechResult
 import eu.kanade.tachiyomi.translation.TranslationSpeech
 import eu.kanade.tachiyomi.translation.readingIntervalMillis
 // KMK <--
@@ -130,6 +131,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.first
 // KMK <--
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -193,6 +195,7 @@ class ReaderActivity : BaseActivity() {
     private val selectedTranslationPage = MutableStateFlow<ReaderPage?>(null)
     private val autoRead = MutableStateFlow(false)
     private var speechJob: Job? = null
+    private val pageSpeech = MutableStateFlow<Triple<ReaderPage, PageTranslationState.Ready, Boolean>?>(null)
     private var speech: TranslationSpeech? = null
     // KMK <--
 
@@ -804,6 +807,7 @@ class ReaderActivity : BaseActivity() {
             // SY <--
             // KMK -->
             translationShown = translationOverlay && translationEnabled,
+            translationEnabled = translationEnabled,
             autoRead = autoReading,
             onToggleAutoRead = { autoRead.value = !autoRead.value },
             onReadingControls = { showReadingControls = true },
@@ -844,22 +848,38 @@ class ReaderActivity : BaseActivity() {
     // KMK -->
     private fun observeAutoRead() {
         lifecycleScope.launch {
-            combine(selectedTranslationPage, autoRead) { page, enabled -> page.takeIf { enabled } }
-                .flatMapLatest { page ->
-                    if (page == null) flowOf(null) else translationController.state(page)
-                }.collectLatest { state ->
-                    speechJob?.cancel()
-                    speech?.stop()
-                    if (state is PageTranslationState.Ready && autoRead.value) {
-                        speechJob = lifecycleScope.launch {
-                            val engine = speech ?: TranslationSpeech(this@ReaderActivity).also { speech = it }
-                            if (!engine.speak(state.page.regions) { translationPreferences.speechRate.get() / 10f }) {
-                                toast(KMR.strings.translation_voice_missing)
-                                autoRead.value = false
-                            }
+            combine(selectedTranslationPage, autoRead, translationPreferences.enabled.changes()) { page, enabled, translation ->
+                page.takeIf { enabled && translation }
+            }.flatMapLatest { page ->
+                if (page == null) flowOf(null to null) else translationController.state(page).map { page to it }
+            }.collectLatest { (page, state) ->
+                speechJob?.cancel()
+                speech?.stop()
+                pageSpeech.value = null
+                if (page != null && state is PageTranslationState.Ready && autoRead.value) {
+                    val job = lifecycleScope.launch {
+                        val engine = speech ?: TranslationSpeech(this@ReaderActivity).also { speech = it }
+                        val result = engine.speak(state.page.regions) { translationPreferences.speechRate.get() / 10f }
+                        if (result != SpeechResult.Success) {
+                            toast(
+                                if (result == SpeechResult.VoiceMissing) {
+                                    KMR.strings.translation_voice_missing
+                                } else {
+                                    KMR.strings.translation_speech_failed
+                                },
+                            )
+                            autoRead.value = false
+                        }
+                    }
+                    speechJob = job
+                    pageSpeech.value = Triple(page, state, false)
+                    job.invokeOnCompletion {
+                        if (pageSpeech.value?.let { it.first == page && it.second === state } == true) {
+                            pageSpeech.value = Triple(page, state, true)
                         }
                     }
                 }
+            }
         }
     }
     // KMK <--
@@ -894,9 +914,22 @@ class ReaderActivity : BaseActivity() {
                                     if (autoRead.value) 0 else length,
                                     translationPreferences.readingSpeed.get().coerceIn(5, 40),
                                 ).milliseconds
-                                if (autoRead.value) {
-                                    val currentJob = speechJob
-                                    currentJob?.join()
+                                if (autoRead.value && page != null) {
+                                    combine(
+                                        translationController.state(page),
+                                        autoRead,
+                                        selectedTranslationPage,
+                                        translationPreferences.enabled.changes(),
+                                        pageSpeech,
+                                    ) { state, reading, selected, translation, speech ->
+                                        when {
+                                            !reading || !translation || selected != page -> true
+                                            state is PageTranslationState.Loading -> false
+                                            state is PageTranslationState.Ready ->
+                                                speech?.first == page && speech.second === state && speech.third
+                                            else -> true
+                                        }
+                                    }.first { it }
                                     if (page != selectedTranslationPage.value) continue
                                 }
                                 when (viewer) {

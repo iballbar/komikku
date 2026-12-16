@@ -105,6 +105,7 @@ fun ReaderAppBars(
     // SY <--
     // KMK -->
     translationShown: Boolean,
+    translationEnabled: Boolean,
     onToggleTranslation: () -> Unit,
     autoRead: Boolean,
     onToggleAutoRead: () -> Unit,
@@ -301,6 +302,7 @@ fun ReaderAppBars(
                     // SY <--
                     // KMK -->
                     translationShown = translationShown,
+                    translationEnabled = translationEnabled,
                     onToggleTranslation = onToggleTranslation,
                     autoRead = autoRead,
                     onToggleAutoRead = onToggleAutoRead,
