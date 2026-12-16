@@ -853,7 +853,9 @@ class ReaderActivity : BaseActivity() {
                 if (page != null && state is PageTranslationState.Ready && autoRead.value) {
                     val job = lifecycleScope.launch {
                         val engine = speech ?: TranslationSpeech(this@ReaderActivity).also { speech = it }
-                        val result = engine.speak(state.page.regions) { translationPreferences.speechRate.get() / 10f }
+                        val result = engine.speak(state.page.regions, translationPreferences.targetLanguage.get()) {
+                            translationPreferences.speechRate.get() / 10f
+                        }
                         if (result != SpeechResult.Success) {
                             if (result is SpeechResult.VoiceMissing) {
                                 toast(stringResource(KMR.strings.translation_voice_missing_language, result.locale.getDisplayLanguage()))

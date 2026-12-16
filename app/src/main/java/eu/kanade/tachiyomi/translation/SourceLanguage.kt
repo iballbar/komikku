@@ -83,6 +83,9 @@ internal fun needsTranslation(text: String, targetLanguage: String, readEnglish:
 
 internal fun speechLocale(script: PageScript): java.util.Locale = when (script) {
     PageScript.Latin -> java.util.Locale.forLanguageTag("en-US")
+    PageScript.Japanese -> java.util.Locale.forLanguageTag("ja-JP")
+    PageScript.Korean -> java.util.Locale.forLanguageTag("ko-KR")
+    PageScript.Chinese -> java.util.Locale.forLanguageTag("zh-CN")
     else -> java.util.Locale.forLanguageTag("th-TH")
 }
 // KMK <--

@@ -264,6 +264,10 @@ class PageTranslationTest {
     fun `speech locales match original scripts`() {
         speechLocale(PageScript.Thai).toLanguageTag() shouldBe "th-TH"
         speechLocale(PageScript.Latin).toLanguageTag() shouldBe "en-US"
+        speechLocale(targetScript("Japanese")!!).toLanguageTag() shouldBe "ja-JP"
+        speechLocale(targetScript("Korean")!!).toLanguageTag() shouldBe "ko-KR"
+        speechLocale(targetScript("Chinese")!!).toLanguageTag() shouldBe "zh-CN"
+        speechLocale(targetScript("unknown") ?: PageScript.Unknown).toLanguageTag() shouldBe "th-TH"
     }
 
     @Test

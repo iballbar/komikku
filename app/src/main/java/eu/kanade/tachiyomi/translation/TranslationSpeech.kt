@@ -47,10 +47,11 @@ internal class TranslationSpeech(context: Context) {
     }
 
     // KMK -->
-    suspend fun speak(regions: List<TranslationRegion>, rate: () -> Float): SpeechResult {
+    suspend fun speak(regions: List<TranslationRegion>, targetLanguage: String, rate: () -> Float): SpeechResult {
         if (!initialized.await()) return SpeechResult.Failed
         for (region in readingOrder(regions)) {
-            val locale = speechLocale(if (region.original) dominantScript(region.text) else PageScript.Thai)
+            val script = if (region.original) dominantScript(region.text) else targetScript(targetLanguage)
+            val locale = speechLocale(script ?: PageScript.Unknown)
             if (engine.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE) {
                 return SpeechResult.VoiceMissing(locale)
             }
