@@ -119,19 +119,20 @@ class ChapterPreTranslatorTest {
             val images = FakeChapterImages(mapOf(7L to IMAGES, 8L to IMAGES))
             val translator = preTranslator(TranslationCache(cacheDir), images = images, vision = vision)
 
-            translator.enqueue(listOf(Chapter.create().copy(id = 7L), Chapter.create().copy(id = 8L)))
+            translator.enqueue(listOf(Chapter.create().copy(id = 7L)))
             withTimeout(10_000) { started.await() }
+            translator.enqueue(listOf(Chapter.create().copy(id = 8L)))
             val states = withTimeout(10_000) {
-                translator.states().first { it[7L] is ChapterTranslationState.Running }
+                translator.states().first { it[8L] == ChapterTranslationState.Queued }
             }
-            states[8L] shouldBe ChapterTranslationState.Queued
+            states[7L].shouldBeInstanceOf<ChapterTranslationState.Running>()
 
             // Chapter 8 goes first, so it can't take the lane that chapter 7 gives up.
             translator.cancel(listOf(8L, 7L))
             withTimeout(10_000) { stopped.await() }
             translator.queue.value shouldBe emptyMap()
             translator.states().first() shouldBe emptyMap()
-            images.read shouldBe listOf(7L)
+            images.opened shouldBe listOf(7L)
             visionCalls.get() shouldBe 2
         }
     }
@@ -203,12 +204,12 @@ class ChapterPreTranslatorTest {
 
     /** Chapters already on disk, with the chapters whose pages were opened. */
     private class FakeChapterImages(private val chapters: Map<Long, List<ByteArray>>) : ChapterImages {
-        val read = CopyOnWriteArrayList<Long>()
+        val opened = CopyOnWriteArrayList<Long>()
 
         override suspend fun awaitDownloaded(chapter: Chapter) {}
 
         override suspend fun <T> read(chapter: Chapter, block: suspend (List<PageImage>) -> T): T {
-            read += chapter.id
+            opened += chapter.id
             val pages = chapters.getValue(chapter.id).mapIndexed { index, bytes ->
                 PageImage(index) { bytes.inputStream() }
             }
