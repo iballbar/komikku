@@ -158,7 +158,9 @@ internal class PageTranslationController(
         // KMK -->
         if (ready != null && ready.fingerprint == preferences.fingerprint() &&
             cachedPageValid(ready.page, preferences.readEnglish.get())
-        ) return
+        ) {
+            return
+        }
         // KMK <--
         val previous = states[key]?.value as? PageTranslationState.Ready
         val job = scope.launch {

@@ -2,6 +2,14 @@ package eu.kanade.tachiyomi.translation
 
 import kotlin.math.roundToInt
 
+// KMK -->
+internal fun stripRegions(state: PageTranslationState): List<TranslationRegion>? = when (state) {
+    is PageTranslationState.Ready -> state.page.regions
+    is PageTranslationState.Loading -> null
+    PageTranslationState.Idle, PageTranslationState.Failed -> emptyList()
+}
+// KMK <--
+
 internal data class StripPage(
     val key: String,
     val top: Int,

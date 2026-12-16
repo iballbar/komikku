@@ -84,6 +84,9 @@ class WebtoonPageHolder(
     private var page: ReaderPage? = null
 
     // KMK -->
+    internal val readerPage: ReaderPage?
+        get() = page
+
     internal fun visibleTranslationLength(): Int {
         val page = page ?: return 0
         val state = Injekt.get<PageTranslationController>().state(page).value as? PageTranslationState.Ready ?: return 0

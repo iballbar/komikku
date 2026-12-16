@@ -7,6 +7,18 @@ class VerticalReadingTest {
     private fun region(text: String, x: Float, y: Float, height: Float = 0.1f) =
         TranslationRegion(text, x, y, 0.2f, height)
 
+    // KMK -->
+    @Test
+    fun `strip regions wait only for loading pages`() {
+        val regions = listOf(region("text", 0f, 0.1f))
+        val page = TranslationPage(100, 100, regions)
+        stripRegions(PageTranslationState.Ready(page, "fingerprint")) shouldBe regions
+        stripRegions(PageTranslationState.Loading()) shouldBe null
+        stripRegions(PageTranslationState.Idle) shouldBe emptyList()
+        stripRegions(PageTranslationState.Failed) shouldBe emptyList()
+    }
+    // KMK <--
+
     @Test
     fun `orders bubbles across pages and right to left within rows`() {
         val left = region("left", 0.1f, 0.1f)

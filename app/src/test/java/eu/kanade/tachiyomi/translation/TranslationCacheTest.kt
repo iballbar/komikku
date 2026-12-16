@@ -47,6 +47,7 @@ class TranslationCacheTest {
         decodeChapter(encoded) shouldBe chapter
         decodeChapter(encoded.replace("\"original\":true,", ""))!!.pages["page"] shouldBe PAGE_A
     }
+
     @Test
     fun `cached page validity follows source and English preference`() {
         val region = PAGE_A.regions.first()
