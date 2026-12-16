@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Translate
+// KMK -->
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+// KMK <--
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.Public
@@ -54,6 +58,9 @@ fun ReaderBottomBar(
     // KMK -->
     translationShown: Boolean,
     onToggleTranslation: () -> Unit,
+    autoRead: Boolean,
+    onToggleAutoRead: () -> Unit,
+    onReadingControls: () -> Unit,
     // KMK <--
     modifier: Modifier = Modifier,
 ) {
@@ -196,6 +203,24 @@ fun ReaderBottomBar(
         }
         // KMK <--
 
+        // KMK -->
+        IconButton(onClick = onToggleAutoRead) {
+            Icon(
+                imageVector = if (autoRead) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                contentDescription = stringResource(
+                    if (autoRead) KMR.strings.translation_auto_read_stop else KMR.strings.translation_auto_read_start,
+                ),
+                tint = iconColor,
+            )
+        }
+        IconButton(onClick = onReadingControls) {
+            Icon(
+                imageVector = Icons.Outlined.Settings,
+                contentDescription = stringResource(KMR.strings.translation_reading_controls),
+                tint = iconColor,
+            )
+        }
+        // KMK <--
         IconButton(onClick = onClickSettings) {
             Icon(
                 imageVector = Icons.Outlined.Settings,

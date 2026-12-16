@@ -36,6 +36,9 @@ import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
+// KMK -->
+import uy.kohesive.injekt.api.get
+// KMK <--
 
 /**
  * Holder of the webtoon reader for a single page of a chapter.
@@ -78,6 +81,18 @@ class WebtoonPageHolder(
      * Page of a chapter.
      */
     private var page: ReaderPage? = null
+
+    // KMK -->
+    internal fun visibleTranslationLength(): Int {
+        val page = page ?: return 0
+        val state = uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.translation.PageTranslationController>()
+            .state(page).value as? eu.kanade.tachiyomi.translation.PageTranslationState.Ready ?: return 0
+        if (frame.height <= 0) return 0
+        val top = (-frame.top).coerceAtLeast(0).toFloat() / frame.height
+        val bottom = (viewer.recycler.height - frame.top).coerceAtMost(frame.height).toFloat() / frame.height
+        return state.page.regions.filter { it.y + it.height > top && it.y < bottom }.sumOf { it.text.length }
+    }
+    // KMK <--
 
     private val scope = MainScope()
 

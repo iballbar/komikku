@@ -106,6 +106,9 @@ fun ReaderAppBars(
     // KMK -->
     translationShown: Boolean,
     onToggleTranslation: () -> Unit,
+    autoRead: Boolean,
+    onToggleAutoRead: () -> Unit,
+    onReadingControls: () -> Unit,
     // KMK <--
 ) {
     val isRtl = viewer is R2LPagerViewer
@@ -299,6 +302,9 @@ fun ReaderAppBars(
                     // KMK -->
                     translationShown = translationShown,
                     onToggleTranslation = onToggleTranslation,
+                    autoRead = autoRead,
+                    onToggleAutoRead = onToggleAutoRead,
+                    onReadingControls = onReadingControls,
                     // KMK <--
                 )
             }

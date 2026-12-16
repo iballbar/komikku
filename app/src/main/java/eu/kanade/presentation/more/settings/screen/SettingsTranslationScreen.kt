@@ -56,6 +56,10 @@ object SettingsTranslationScreen : SearchableSettings {
         val controller = remember { Injekt.get<PageTranslationController>() }
         val cache = remember { Injekt.get<TranslationCache>() }
         val context = LocalContext.current
+        // KMK -->
+        val speechRate by preferences.speechRate.collectAsState()
+        val readingSpeed by preferences.readingSpeed.collectAsState()
+        // KMK <--
         val ocrUrl by preferences.ocrServerUrl.collectAsState()
         val customPrompt by preferences.customPrompt.collectAsState()
         val status by controller.ocrStatus.collectAsState()
@@ -77,6 +81,25 @@ object SettingsTranslationScreen : SearchableSettings {
                         title = stringResource(KMR.strings.pref_translation_enabled),
                         subtitle = stringResource(KMR.strings.pref_translation_enabled_summary),
                     ),
+                    // KMK -->
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = preferences.textAwareScroll,
+                        title = stringResource(KMR.strings.translation_text_aware_scroll),
+                    ),
+                    Preference.PreferenceItem.SliderPreference(
+                        value = speechRate,
+                        valueRange = 5..20,
+                        title = stringResource(KMR.strings.translation_speech_rate),
+                        valueString = "${speechRate / 10f}×",
+                        onValueChanged = { preferences.speechRate.set(it) },
+                    ),
+                    Preference.PreferenceItem.SliderPreference(
+                        value = readingSpeed,
+                        valueRange = 5..40,
+                        title = stringResource(KMR.strings.translation_reading_speed),
+                        onValueChanged = { preferences.readingSpeed.set(it) },
+                    ),
+                    // KMK <--
                     Preference.PreferenceItem.EditTextPreference(
                         preference = preferences.baseUrl,
                         title = stringResource(KMR.strings.pref_translation_base_url),

@@ -86,6 +86,13 @@ import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.databinding.ReaderActivityBinding
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
+// KMK -->
+import eu.kanade.tachiyomi.translation.PageTranslationController
+import eu.kanade.tachiyomi.translation.PageTranslationState
+import eu.kanade.tachiyomi.translation.ReadingSpeedDialog
+import eu.kanade.tachiyomi.translation.TranslationSpeech
+import eu.kanade.tachiyomi.translation.readingIntervalMillis
+// KMK <--
 import eu.kanade.tachiyomi.translation.TranslationPreferences
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.main.MainActivity
@@ -117,6 +124,13 @@ import exh.util.mangaType
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
+// KMK -->
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+// KMK <--
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -147,6 +161,9 @@ import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.ByteArrayOutputStream
+// KMK -->
+import kotlin.time.Duration.Companion.milliseconds
+// KMK <--
 import kotlin.time.Duration.Companion.seconds
 import androidx.compose.ui.graphics.Color as ComposeColor
 
@@ -172,6 +189,11 @@ class ReaderActivity : BaseActivity() {
     // KMK -->
     val themeCoverBased = Injekt.get<UiPreferences>().themeCoverBased.get()
     private val translationPreferences = Injekt.get<TranslationPreferences>()
+    private val translationController = Injekt.get<PageTranslationController>()
+    private val selectedTranslationPage = MutableStateFlow<ReaderPage?>(null)
+    private val autoRead = MutableStateFlow(false)
+    private var speechJob: Job? = null
+    private var speech: TranslationSpeech? = null
     // KMK <--
 
     // AM (CONNECTIONS) -->
@@ -260,6 +282,9 @@ class ReaderActivity : BaseActivity() {
         // EXH -->
         enableExhAutoScroll()
         // EXH <--
+        // KMK -->
+        observeAutoRead()
+        // KMK <--
 
         // Finish when incognito mode is disabled
         preferences.incognitoMode.changes()
@@ -524,6 +549,10 @@ class ReaderActivity : BaseActivity() {
      */
     override fun onDestroy() {
         super.onDestroy()
+        // KMK -->
+        speechJob?.cancel()
+        speech?.shutdown()
+        // KMK <--
         viewModel.state.value.viewer?.destroy()
         config = null
         menuToggleToast?.cancel()
@@ -531,6 +560,11 @@ class ReaderActivity : BaseActivity() {
     }
 
     override fun onPause() {
+        // KMK -->
+        autoRead.value = false
+        speechJob?.cancel()
+        speech?.stop()
+        // KMK <--
         lifecycleScope.launchNonCancellable {
             viewModel.updateHistory()
         }
@@ -674,6 +708,11 @@ class ReaderActivity : BaseActivity() {
         // KMK -->
         val translationOverlay by translationPreferences.showOverlay.collectAsState()
         val translationEnabled by translationPreferences.enabled.collectAsState()
+        val autoReading by autoRead.collectAsState()
+        var showReadingControls by remember { mutableStateOf(false) }
+        if (showReadingControls) {
+            ReadingSpeedDialog(translationPreferences) { showReadingControls = false }
+        }
         // KMK <--
         val configuration = LocalConfiguration.current
         val verticalSeekbarLandscape =
@@ -765,6 +804,9 @@ class ReaderActivity : BaseActivity() {
             // SY <--
             // KMK -->
             translationShown = translationOverlay && translationEnabled,
+            autoRead = autoReading,
+            onToggleAutoRead = { autoRead.value = !autoRead.value },
+            onReadingControls = { showReadingControls = true },
             onToggleTranslation = {
                 val turningOn = !translationPreferences.showOverlay.get()
                 if (turningOn && !translationPreferences.isConfigured()) {
@@ -799,6 +841,29 @@ class ReaderActivity : BaseActivity() {
     }
     // KMK <--
 
+    // KMK -->
+    private fun observeAutoRead() {
+        lifecycleScope.launch {
+            combine(selectedTranslationPage, autoRead) { page, enabled -> page.takeIf { enabled } }
+                .flatMapLatest { page ->
+                    if (page == null) flowOf(null) else translationController.state(page)
+                }.collectLatest { state ->
+                    speechJob?.cancel()
+                    speech?.stop()
+                    if (state is PageTranslationState.Ready && autoRead.value) {
+                        speechJob = lifecycleScope.launch {
+                            val engine = speech ?: TranslationSpeech(this@ReaderActivity).also { speech = it }
+                            if (!engine.speak(state.page.regions) { translationPreferences.speechRate.get() / 10f }) {
+                                toast(KMR.strings.translation_voice_missing)
+                                autoRead.value = false
+                            }
+                        }
+                    }
+                }
+        }
+    }
+    // KMK <--
+
     // EXH -->
     private fun enableExhAutoScroll() {
         readerPreferences.autoscrollInterval.changes()
@@ -810,19 +875,47 @@ class ReaderActivity : BaseActivity() {
                         val interval = intervalFloat.seconds
                         while (true) {
                             if (!viewModel.state.value.menuVisible) {
-                                viewModel.state.value.viewer.let { v ->
-                                    when (v) {
-                                        is PagerViewer -> v.moveToNext()
-                                        is WebtoonViewer -> {
-                                            if (readerPreferences.smoothAutoScroll.get()) {
-                                                v.linearScroll(interval)
-                                            } else {
-                                                v.scrollDown()
-                                            }
+                                // KMK -->
+                                val viewer = viewModel.state.value.viewer
+                                val textAware = translationPreferences.textAwareScroll.get() &&
+                                    translationPreferences.enabled.get()
+                                val page = selectedTranslationPage.value
+                                val length = if (textAware && page != null) {
+                                    when (viewer) {
+                                        is WebtoonViewer -> viewer.visibleTranslationLength()
+                                        else -> (translationController.state(page).value as? PageTranslationState.Ready)
+                                            ?.page?.regions?.sumOf { it.text.length } ?: 0
+                                    }
+                                } else {
+                                    0
+                                }
+                                val effectiveInterval = readingIntervalMillis(
+                                    interval.inWholeMilliseconds,
+                                    if (autoRead.value) 0 else length,
+                                    translationPreferences.readingSpeed.get().coerceIn(5, 40),
+                                ).milliseconds
+                                if (autoRead.value) {
+                                    val currentJob = speechJob
+                                    currentJob?.join()
+                                    if (page != selectedTranslationPage.value) continue
+                                }
+                                when (viewer) {
+                                    is PagerViewer -> {
+                                        if (textAware && !autoRead.value && length > 0) delay(effectiveInterval)
+                                        if (page == selectedTranslationPage.value) viewer.moveToNext()
+                                    }
+                                    is WebtoonViewer -> {
+                                        if (readerPreferences.smoothAutoScroll.get()) {
+                                            viewer.linearScroll(effectiveInterval)
+                                        } else {
+                                            viewer.scrollDown()
                                         }
                                     }
                                 }
-                                delay(interval)
+                                if (viewer !is PagerViewer || !textAware || autoRead.value || length == 0) {
+                                    delay(effectiveInterval)
+                                }
+                                // KMK <--
                             } else {
                                 delay(100)
                             }
@@ -1199,6 +1292,9 @@ class ReaderActivity : BaseActivity() {
         }
         // SY <--
         viewModel.onPageSelected(page, /* SY --> */ currentPageText, hasExtraPage /* SY <-- */)
+        // KMK -->
+        selectedTranslationPage.value = page
+        // KMK <--
     }
 
     /**

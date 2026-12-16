@@ -9,6 +9,12 @@ import tachiyomi.core.common.preference.PreferenceStore
 internal class TranslationPreferences(
     private val preferenceStore: PreferenceStore,
 ) {
+    // KMK -->
+    val textAwareScroll = preferenceStore.getBoolean("kmk_translation_text_aware_scroll", false)
+    val speechRate = preferenceStore.getInt("kmk_translation_speech_rate", 10)
+    val readingSpeed = preferenceStore.getInt("kmk_translation_reading_speed", 15)
+    // KMK <--
+
     val enabled: Preference<Boolean> = preferenceStore.getBoolean("kmk_translation_enabled", false)
 
     val showOverlay: Preference<Boolean> = preferenceStore.getBoolean("kmk_translation_show_overlay", true)
