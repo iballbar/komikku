@@ -967,10 +967,10 @@ class ReaderActivity : BaseActivity() {
                     }
                     StripStep.End -> {
                         approaching = null
-                        if (viewModel.state.value.autoScroll && !viewModel.state.value.menuVisible) {
-                            val interval = readerPreferences.autoscrollInterval.get().toDouble().seconds
-                            viewer.linearScroll(interval)
-                            delay(interval)
+                        val state = viewModel.state.value
+                        if (state.autoScroll && !state.menuVisible && viewer.canScrollDown) {
+                            if (!viewer.isReaderScrolling) viewer.pacedScrollBy(viewport, screenMillis)
+                            if (viewer.isReaderScrolling) viewer.awaitScrollFrame() else delay(100)
                         } else {
                             delay(500)
                         }
@@ -995,7 +995,11 @@ class ReaderActivity : BaseActivity() {
         val estimate = estimateSpeechMillis(text.length, speechPace, rate)
         val following = nextStripStep(pages, viewport, spokenBubbles + key)
         val scroll = scrollWhileSpeaking(bubble, following, viewport, estimate, screenMillis)
-        viewer.pacedScrollBy(scroll.distance, scroll.durationMillis)
+        if (scroll.distance > 0) {
+            viewer.pacedScrollBy(scroll.distance, scroll.durationMillis)
+        } else {
+            viewer.stopReaderScroll()
+        }
         val engine = speech ?: TranslationSpeech(this).also { speech = it }
         val started = SystemClock.elapsedRealtime()
         val result = engine.speakOne(bubble.region, translationPreferences.targetLanguage.get()) { rate }

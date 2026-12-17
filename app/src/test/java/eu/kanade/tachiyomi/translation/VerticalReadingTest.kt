@@ -90,12 +90,13 @@ class VerticalReadingTest {
 
     @Test
     fun `speaking scroll brings the next bubble to the anchor over the speech time`() {
-        scrollWhileSpeaking(bubble(300, 600), speak(700), 900, 2000, 6000) shouldBe PacedScroll(400, 2000)
+        scrollWhileSpeaking(bubble(500, 600), speak(700), 900, 2000, 6000) shouldBe PacedScroll(400, 2000)
     }
 
     @Test
     fun `speaking scroll keeps the spoken bubble on screen`() {
-        scrollWhileSpeaking(bubble(300, 400), speak(800), 900, 2000, 6000) shouldBe PacedScroll(310, 2000)
+        scrollWhileSpeaking(bubble(300, 400), speak(800), 900, 2000, 6000) shouldBe PacedScroll(255, 2000)
+        scrollWhileSpeaking(bubble(-50, 200), speak(800), 900, 2000, 6000) shouldBe PacedScroll(0, 0)
     }
 
     @Test
@@ -106,12 +107,12 @@ class VerticalReadingTest {
 
     @Test
     fun `speaking the last bubble moves at the steady pace`() {
-        scrollWhileSpeaking(bubble(300, 600), StripStep.End, 900, 2000, 6000) shouldBe PacedScroll(300, 2000)
+        scrollWhileSpeaking(bubble(400, 600), StripStep.End, 900, 2000, 6000) shouldBe PacedScroll(300, 2000)
     }
 
     @Test
     fun `speaking scroll moves toward a page still translating`() {
-        scrollWhileSpeaking(bubble(300, 700), StripStep.WaitFor("next", 450), 900, 2000, 6000) shouldBe
+        scrollWhileSpeaking(bubble(600, 700), StripStep.WaitFor("next", 450), 900, 2000, 6000) shouldBe
             PacedScroll(450, 2000)
     }
 

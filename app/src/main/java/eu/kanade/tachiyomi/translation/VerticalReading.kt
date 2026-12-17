@@ -108,7 +108,7 @@ internal fun steadyScrollMillis(distance: Int, viewportHeight: Int, screenMillis
 
 /**
  * Scroll to run while [current] is spoken: bring the [following] bubble to the anchor by the time
- * speech ends, without pushing [current] off the top of the viewport.
+ * speech ends, keeping all of [current] on screen.
  */
 internal fun scrollWhileSpeaking(
     current: StripBubble,
@@ -124,7 +124,7 @@ internal fun scrollWhileSpeaking(
         is StripStep.WaitFor -> following.scrollBy
         StripStep.End -> (viewportHeight.toLong() * speechMillis / screenMillis.coerceAtLeast(1)).toInt()
     }
-    val distance = wanted.coerceAtMost(current.bottom - viewportHeight / 10).coerceAtLeast(0)
+    val distance = wanted.coerceAtMost(current.top - viewportHeight / 20).coerceAtLeast(0)
     return PacedScroll(distance, if (distance == 0) 0 else pacedMillis(speechMillis))
 }
 // KMK <--
