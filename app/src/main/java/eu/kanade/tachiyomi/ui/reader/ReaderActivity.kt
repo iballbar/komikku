@@ -16,6 +16,7 @@ import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -86,15 +87,23 @@ import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.databinding.ReaderActivityBinding
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.translation.DEFAULT_SPEECH_PACE
 import eu.kanade.tachiyomi.translation.PageTranslationController
 import eu.kanade.tachiyomi.translation.PageTranslationState
 import eu.kanade.tachiyomi.translation.ReadingSpeedDialog
 import eu.kanade.tachiyomi.translation.SpeechResult
+import eu.kanade.tachiyomi.translation.StripBubble
+import eu.kanade.tachiyomi.translation.StripPage
 import eu.kanade.tachiyomi.translation.StripStep
 import eu.kanade.tachiyomi.translation.TranslationPreferences
 import eu.kanade.tachiyomi.translation.TranslationSpeech
+import eu.kanade.tachiyomi.translation.estimateSpeechMillis
 import eu.kanade.tachiyomi.translation.nextStripStep
 import eu.kanade.tachiyomi.translation.readingIntervalMillis
+import eu.kanade.tachiyomi.translation.scrollWhileSpeaking
+import eu.kanade.tachiyomi.translation.steadyScrollMillis
+import eu.kanade.tachiyomi.translation.stripScreenMillis
+import eu.kanade.tachiyomi.translation.updateSpeechPace
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.AddToLibraryFirst
@@ -197,6 +206,7 @@ class ReaderActivity : BaseActivity() {
     private val pageSpeech = MutableStateFlow<Triple<ReaderPage, PageTranslationState.Ready, Boolean>?>(null)
     private var speech: TranslationSpeech? = null
     private val spokenBubbles = mutableSetOf<Pair<String, Int>>()
+    private var speechPace = DEFAULT_SPEECH_PACE
     // KMK <--
 
     // AM (CONNECTIONS) -->
@@ -919,39 +929,84 @@ class ReaderActivity : BaseActivity() {
     }
 
     private suspend fun readStripSteps(viewer: WebtoonViewer) {
-        while (true) {
-            val pages = viewer.stripPages { translationController.state(it).value }
-            when (val step = nextStripStep(pages, viewer.viewportHeight, spokenBubbles)) {
-                is StripStep.Speak -> {
-                    viewer.smoothScrollByAndWait(step.scrollBy)
-                    val engine = speech ?: TranslationSpeech(this).also { speech = it }
-                    val result = engine.speakOne(step.bubble.region, translationPreferences.targetLanguage.get()) {
-                        translationPreferences.speechRate.get() / 10f
+        var approaching: Pair<String, Int>? = null
+        try {
+            while (true) {
+                val pages = viewer.stripPages { translationController.state(it).value }
+                val viewport = viewer.viewportHeight
+                val screenMillis = stripScreenMillis(
+                    viewModel.state.value.autoScroll,
+                    readerPreferences.autoscrollInterval.get(),
+                )
+                when (val step = nextStripStep(pages, viewport, spokenBubbles)) {
+                    is StripStep.Speak -> {
+                        val key = step.bubble.pageKey to step.bubble.index
+                        if (step.scrollBy > 0 && viewer.canScrollDown) {
+                            if (approaching != key || !viewer.isReaderScrolling) {
+                                viewer.pacedScrollBy(
+                                    step.scrollBy,
+                                    steadyScrollMillis(step.scrollBy, viewport, screenMillis),
+                                )
+                                approaching = key
+                            }
+                            if (viewer.isReaderScrolling) viewer.awaitScrollFrame() else delay(100)
+                        } else {
+                            approaching = null
+                            if (!speakStripBubble(viewer, step.bubble, pages, viewport, screenMillis)) return
+                        }
                     }
-                    currentCoroutineContext().ensureActive()
-                    if (result != SpeechResult.Success) {
-                        onSpeechError(result)
-                        return
+                    is StripStep.WaitFor -> {
+                        approaching = null
+                        viewer.pacedScrollByAndWait(
+                            step.scrollBy,
+                            steadyScrollMillis(step.scrollBy, viewport, screenMillis),
+                        )
+                        viewer.stripReaderPage(step.pageKey)?.let { page ->
+                            translationController.state(page).first { it !is PageTranslationState.Loading }
+                        }
                     }
-                    spokenBubbles += step.bubble.pageKey to step.bubble.index
-                }
-                is StripStep.WaitFor -> {
-                    viewer.smoothScrollByAndWait(step.scrollBy)
-                    viewer.stripReaderPage(step.pageKey)?.let { page ->
-                        translationController.state(page).first { it !is PageTranslationState.Loading }
-                    }
-                }
-                StripStep.End -> {
-                    if (viewModel.state.value.autoScroll && !viewModel.state.value.menuVisible) {
-                        val interval = readerPreferences.autoscrollInterval.get().toDouble().seconds
-                        viewer.linearScroll(interval)
-                        delay(interval)
-                    } else {
-                        delay(500)
+                    StripStep.End -> {
+                        approaching = null
+                        if (viewModel.state.value.autoScroll && !viewModel.state.value.menuVisible) {
+                            val interval = readerPreferences.autoscrollInterval.get().toDouble().seconds
+                            viewer.linearScroll(interval)
+                            delay(interval)
+                        } else {
+                            delay(500)
+                        }
                     }
                 }
             }
+        } finally {
+            viewer.stopReaderScroll()
         }
+    }
+
+    private suspend fun speakStripBubble(
+        viewer: WebtoonViewer,
+        bubble: StripBubble,
+        pages: List<StripPage>,
+        viewport: Int,
+        screenMillis: Long,
+    ): Boolean {
+        val key = bubble.pageKey to bubble.index
+        val text = bubble.region.text
+        val rate = translationPreferences.speechRate.get() / 10f
+        val estimate = estimateSpeechMillis(text.length, speechPace, rate)
+        val following = nextStripStep(pages, viewport, spokenBubbles + key)
+        val scroll = scrollWhileSpeaking(bubble, following, viewport, estimate, screenMillis)
+        viewer.pacedScrollBy(scroll.distance, scroll.durationMillis)
+        val engine = speech ?: TranslationSpeech(this).also { speech = it }
+        val started = SystemClock.elapsedRealtime()
+        val result = engine.speakOne(bubble.region, translationPreferences.targetLanguage.get()) { rate }
+        currentCoroutineContext().ensureActive()
+        if (result != SpeechResult.Success) {
+            onSpeechError(result)
+            return false
+        }
+        speechPace = updateSpeechPace(speechPace, text.length, SystemClock.elapsedRealtime() - started, rate)
+        spokenBubbles += key
+        return true
     }
 
     private data class StripTarget(val viewer: WebtoonViewer, val chapter: ReaderChapter?)

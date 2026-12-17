@@ -79,29 +79,42 @@ class WebtoonViewer(
 
     private fun ReaderPage.stripKey(): String = "${chapter.chapter.id}:$index"
 
-    internal suspend fun smoothScrollByAndWait(dy: Int) {
+    internal fun pacedScrollBy(dy: Int, durationMillis: Long) {
         if (dy <= 0) return
+        recycler.smoothScrollBy(0, dy, LinearInterpolator(), durationMillis.toInt())
+    }
+
+    internal suspend fun pacedScrollByAndWait(dy: Int, durationMillis: Long) {
+        if (dy <= 0) return
+        pacedScrollBy(dy, durationMillis)
+        while (isReaderScrolling) awaitScrollFrame()
+    }
+
+    internal val isReaderScrolling: Boolean
+        get() = recycler.scrollState == RecyclerView.SCROLL_STATE_SETTLING
+
+    internal val canScrollDown: Boolean
+        get() = recycler.canScrollVertically(1)
+
+    internal fun stopReaderScroll() {
+        if (!isUserDragging) recycler.stopScroll()
+    }
+
+    internal suspend fun awaitScrollFrame() {
+        if (recycler.scrollState == RecyclerView.SCROLL_STATE_IDLE) return
         suspendCancellableCoroutine<Unit> { continuation ->
             val listener = object : RecyclerView.OnScrollListener() {
-                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                    if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                        recycler.removeOnScrollListener(this)
-                        if (continuation.isActive) continuation.resume(Unit)
-                    }
+                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) = done()
+
+                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) = done()
+
+                private fun done() {
+                    recycler.removeOnScrollListener(this)
+                    if (continuation.isActive) continuation.resume(Unit)
                 }
             }
             recycler.addOnScrollListener(listener)
-            continuation.invokeOnCancellation {
-                recycler.post {
-                    if (!isUserDragging) recycler.stopScroll()
-                    recycler.removeOnScrollListener(listener)
-                }
-            }
-            recycler.smoothScrollBy(0, dy)
-            if (recycler.scrollState == RecyclerView.SCROLL_STATE_IDLE) {
-                recycler.removeOnScrollListener(listener)
-                if (continuation.isActive) continuation.resume(Unit)
-            }
+            continuation.invokeOnCancellation { recycler.post { recycler.removeOnScrollListener(listener) } }
         }
     }
 
