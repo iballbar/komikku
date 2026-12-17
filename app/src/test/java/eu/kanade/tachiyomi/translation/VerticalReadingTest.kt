@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.translation
 
+import io.kotest.matchers.floats.plusOrMinus
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
@@ -81,4 +82,76 @@ class VerticalReadingTest {
     fun `empty strip ends`() {
         nextStripStep(emptyList(), 600, emptySet()) shouldBe StripStep.End
     }
+
+    // KMK -->
+    private fun bubble(top: Int, bottom: Int) = StripBubble("page", 0, region("text", 0f, 0f), top, bottom)
+
+    private fun speak(top: Int) = StripStep.Speak(bubble(top, top + 100), 0)
+
+    @Test
+    fun `speaking scroll brings the next bubble to the anchor over the speech time`() {
+        scrollWhileSpeaking(bubble(300, 600), speak(700), 900, 2000, 6000) shouldBe PacedScroll(400, 2000)
+    }
+
+    @Test
+    fun `speaking scroll keeps the spoken bubble on screen`() {
+        scrollWhileSpeaking(bubble(300, 400), speak(800), 900, 2000, 6000) shouldBe PacedScroll(310, 2000)
+    }
+
+    @Test
+    fun `speaking scroll holds when the next bubble is already at the anchor`() {
+        scrollWhileSpeaking(bubble(300, 400), speak(300), 900, 2000, 6000) shouldBe PacedScroll(0, 0)
+        scrollWhileSpeaking(bubble(300, 400), speak(250), 900, 2000, 6000) shouldBe PacedScroll(0, 0)
+    }
+
+    @Test
+    fun `speaking the last bubble moves at the steady pace`() {
+        scrollWhileSpeaking(bubble(300, 600), StripStep.End, 900, 2000, 6000) shouldBe PacedScroll(300, 2000)
+    }
+
+    @Test
+    fun `speaking scroll moves toward a page still translating`() {
+        scrollWhileSpeaking(bubble(300, 700), StripStep.WaitFor("next", 450), 900, 2000, 6000) shouldBe
+            PacedScroll(450, 2000)
+    }
+
+    @Test
+    fun `short speech scrolls no faster than the minimum duration`() {
+        scrollWhileSpeaking(bubble(300, 600), speak(500), 900, 200, 6000) shouldBe PacedScroll(200, 600)
+    }
+
+    @Test
+    fun `speech estimate scales with length and rate`() {
+        estimateSpeechMillis(20, 70f, 1f) shouldBe 1400L
+        estimateSpeechMillis(20, 70f, 2f) shouldBe 700L
+        estimateSpeechMillis(20, 70f, 0.5f) shouldBe 2800L
+    }
+
+    @Test
+    fun `speech pace learns from finished utterances`() {
+        updateSpeechPace(70f, 10, 1000, 1f) shouldBe (79f plusOrMinus 0.001f)
+        updateSpeechPace(70f, 10, 500, 2f) shouldBe (79f plusOrMinus 0.001f)
+        updateSpeechPace(79f, 10, 1000, 1f) shouldBe (85.3f plusOrMinus 0.001f)
+    }
+
+    @Test
+    fun `speech pace ignores empty utterances and clamps outliers`() {
+        updateSpeechPace(70f, 0, 1000, 1f) shouldBe 70f
+        updateSpeechPace(70f, 10, 0, 1f) shouldBe 70f
+        updateSpeechPace(70f, 10, 60000, 1f) shouldBe (169f plusOrMinus 0.001f)
+    }
+
+    @Test
+    fun `steady scroll follows the screen pace with a minimum duration`() {
+        steadyScrollMillis(450, 900, 6000) shouldBe 3000L
+        steadyScrollMillis(30, 900, 6000) shouldBe 600L
+    }
+
+    @Test
+    fun `screen pace uses the auto scroll interval only when auto scroll is on`() {
+        stripScreenMillis(true, 3f) shouldBe 3000L
+        stripScreenMillis(false, 3f) shouldBe 6000L
+        stripScreenMillis(true, -1f) shouldBe 6000L
+    }
+    // KMK <--
 }

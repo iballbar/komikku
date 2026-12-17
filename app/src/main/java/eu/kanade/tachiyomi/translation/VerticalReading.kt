@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.translation
 
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 // KMK -->
 internal fun stripRegions(state: PageTranslationState): List<TranslationRegion>? = when (state) {
@@ -73,3 +74,57 @@ internal fun nextStripStep(
     }
     return StripStep.End
 }
+
+// KMK -->
+internal const val DEFAULT_SPEECH_PACE = 70f
+internal const val DEFAULT_SCREEN_MILLIS = 6000L
+internal const val MIN_SCROLL_MILLIS = 600L
+private const val MIN_SPEECH_PACE = 20f
+private const val MAX_SPEECH_PACE = 400f
+private const val PACE_WEIGHT = 0.3f
+
+internal data class PacedScroll(val distance: Int, val durationMillis: Long)
+
+/** Estimated speaking time in milliseconds, with [pace] in milliseconds per character at 1.0x. */
+internal fun estimateSpeechMillis(chars: Int, pace: Float, rate: Float): Long =
+    (chars * pace / rate.coerceAtLeast(0.1f)).roundToLong()
+
+/** Moves the running pace toward the pace of one finished utterance. */
+internal fun updateSpeechPace(pace: Float, chars: Int, elapsedMillis: Long, rate: Float): Float {
+    if (chars <= 0 || elapsedMillis <= 0) return pace
+    val sample = (elapsedMillis * rate.coerceAtLeast(0.1f) / chars).coerceIn(MIN_SPEECH_PACE, MAX_SPEECH_PACE)
+    return pace + (sample - pace) * PACE_WEIGHT
+}
+
+/** Milliseconds to scroll one screen height without speech: the auto-scroll interval when it is on. */
+internal fun stripScreenMillis(autoScroll: Boolean, intervalSeconds: Float): Long =
+    if (autoScroll && intervalSeconds > 0) (intervalSeconds * 1000).roundToLong() else DEFAULT_SCREEN_MILLIS
+
+internal fun pacedMillis(durationMillis: Long): Long = durationMillis.coerceAtLeast(MIN_SCROLL_MILLIS)
+
+/** Time to scroll [distance] at one screen height per [screenMillis]. */
+internal fun steadyScrollMillis(distance: Int, viewportHeight: Int, screenMillis: Long): Long =
+    pacedMillis(distance.toLong() * screenMillis / viewportHeight.coerceAtLeast(1))
+
+/**
+ * Scroll to run while [current] is spoken: bring the [following] bubble to the anchor by the time
+ * speech ends, without pushing [current] off the top of the viewport.
+ */
+internal fun scrollWhileSpeaking(
+    current: StripBubble,
+    following: StripStep,
+    viewportHeight: Int,
+    speechMillis: Long,
+    screenMillis: Long,
+    anchorFraction: Float = 1f / 3,
+): PacedScroll {
+    val anchor = (viewportHeight * anchorFraction).roundToInt()
+    val wanted = when (following) {
+        is StripStep.Speak -> following.bubble.top - anchor
+        is StripStep.WaitFor -> following.scrollBy
+        StripStep.End -> (viewportHeight.toLong() * speechMillis / screenMillis.coerceAtLeast(1)).toInt()
+    }
+    val distance = wanted.coerceAtMost(current.bottom - viewportHeight / 10).coerceAtLeast(0)
+    return PacedScroll(distance, if (distance == 0) 0 else pacedMillis(speechMillis))
+}
+// KMK <--
