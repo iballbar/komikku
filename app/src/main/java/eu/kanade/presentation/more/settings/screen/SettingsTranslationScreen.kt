@@ -83,6 +83,10 @@ object SettingsTranslationScreen : SearchableSettings {
                     ),
                     // KMK -->
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = preferences.readEnglish,
+                        title = stringResource(KMR.strings.pref_translation_read_english),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = preferences.textAwareScroll,
                         title = stringResource(KMR.strings.translation_text_aware_scroll),
                     ),

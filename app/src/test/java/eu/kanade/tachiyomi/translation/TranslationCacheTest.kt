@@ -38,6 +38,48 @@ class TranslationCacheTest {
         restarted.get(key(chapterId = 1, image = "a", language = "English")) shouldBe null
     }
 
+    // KMK -->
+    @Test
+    fun `original regions survive cache and old entries default to translated`() {
+        val original = PAGE_A.copy(regions = PAGE_A.regions.map { it.copy(original = true) })
+        val chapter = CachedChapter(pages = mapOf("page" to original))
+        val encoded = encodeChapter(chapter)
+        decodeChapter(encoded) shouldBe chapter
+        decodeChapter(encoded.replace("\"original\":true,", ""))!!.pages["page"] shouldBe PAGE_A
+    }
+
+    @Test
+    fun `cached page validity follows source and English preference`() {
+        val region = PAGE_A.regions.first()
+        fun page(source: PageScript?, original: Boolean) =
+            PAGE_A.copy(regions = listOf(region.copy(source = source, original = original)))
+        cachedPageValid(page(PageScript.Thai, true), false) shouldBe true
+        cachedPageValid(page(PageScript.Thai, true), true) shouldBe true
+        cachedPageValid(page(PageScript.Latin, true), false) shouldBe false
+        cachedPageValid(page(PageScript.Latin, true), true) shouldBe true
+        cachedPageValid(page(PageScript.Latin, false), false) shouldBe true
+        cachedPageValid(page(PageScript.Latin, false), true) shouldBe false
+        cachedPageValid(page(null, false), false) shouldBe true
+        cachedPageValid(page(null, false), true) shouldBe false
+    }
+
+    @Test
+    fun `vision pages remain valid with either English setting`() {
+        val page = PAGE_A.copy(regions = PAGE_A.regions.map { it.copy(source = PageScript.Unknown) })
+        cachedPageValid(page, false) shouldBe true
+        cachedPageValid(page, true) shouldBe true
+    }
+
+    @Test
+    fun `source script survives cache and unknown source is ignored`() {
+        val page = PAGE_A.copy(regions = PAGE_A.regions.map { it.copy(source = PageScript.Latin) })
+        val encoded = encodeChapter(CachedChapter(pages = mapOf("page" to page)))
+        decodeChapter(encoded)!!.pages["page"] shouldBe page
+        decodeChapter(encoded.replace("\"source\":\"Latin\"", "\"source\":\"future\""))!!
+            .pages["page"] shouldBe PAGE_A
+    }
+    // KMK <--
+
     @Test
     fun `the least recently used chapter goes once a hundred are kept`() {
         val cache = openCache()
