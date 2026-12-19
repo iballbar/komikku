@@ -15,9 +15,6 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.WebtoonLayoutManager
 import eu.kanade.tachiyomi.data.download.DownloadManager
-import eu.kanade.tachiyomi.translation.PageTranslationState
-import eu.kanade.tachiyomi.translation.StripPage
-import eu.kanade.tachiyomi.translation.stripRegions
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
@@ -27,12 +24,10 @@ import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation.NavigationRegion
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.suspendCancellableCoroutine
 import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
-import kotlin.coroutines.resume
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.time.Duration
@@ -60,99 +55,6 @@ class WebtoonViewer(
     val recycler = WebtoonRecyclerView(activity)
 
     // KMK -->
-    internal val viewportHeight: Int
-        get() = recycler.height
-
-    internal fun stripPages(state: (ReaderPage) -> PageTranslationState): List<StripPage> =
-        (0 until recycler.childCount).mapNotNull { index ->
-            val child = recycler.getChildAt(index)
-            val holder = recycler.getChildViewHolder(child) as? WebtoonPageHolder ?: return@mapNotNull null
-            val page = holder.readerPage ?: return@mapNotNull null
-            StripPage(page.stripKey(), child.top, child.height, stripRegions(state(page)))
-        }.sortedBy { it.top }
-
-    internal fun stripReaderPage(key: String): ReaderPage? =
-        (0 until recycler.childCount).firstNotNullOfOrNull { index ->
-            val holder = recycler.getChildViewHolder(recycler.getChildAt(index)) as? WebtoonPageHolder
-            holder?.readerPage?.takeIf { it.stripKey() == key }
-        }
-
-    private fun ReaderPage.stripKey(): String = "${chapter.chapter.id}:$index"
-
-    internal fun pacedScrollBy(dy: Int, durationMillis: Long) {
-        if (dy <= 0) return
-        recycler.smoothScrollBy(0, dy, LinearInterpolator(), durationMillis.toInt())
-    }
-
-    internal suspend fun pacedScrollByAndWait(dy: Int, durationMillis: Long) {
-        if (dy <= 0) return
-        pacedScrollBy(dy, durationMillis)
-        while (isReaderScrolling) awaitScrollFrame()
-    }
-
-    internal val isReaderScrolling: Boolean
-        get() = recycler.scrollState == RecyclerView.SCROLL_STATE_SETTLING
-
-    internal val canScrollDown: Boolean
-        get() = recycler.canScrollVertically(1)
-
-    internal fun stopReaderScroll() {
-        if (!isUserDragging) recycler.stopScroll()
-    }
-
-    internal suspend fun awaitScrollFrame() {
-        if (recycler.scrollState == RecyclerView.SCROLL_STATE_IDLE) return
-        suspendCancellableCoroutine<Unit> { continuation ->
-            val listener = object : RecyclerView.OnScrollListener() {
-                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) = done()
-
-                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) = done()
-
-                private fun done() {
-                    recycler.removeOnScrollListener(this)
-                    if (continuation.isActive) continuation.resume(Unit)
-                }
-            }
-            recycler.addOnScrollListener(listener)
-            continuation.invokeOnCancellation { recycler.post { recycler.removeOnScrollListener(listener) } }
-        }
-    }
-
-    internal val isUserDragging: Boolean
-        get() = recycler.scrollState == RecyclerView.SCROLL_STATE_DRAGGING
-
-    internal suspend fun awaitUserDrag() {
-        if (isUserDragging) return
-        suspendCancellableCoroutine<Unit> { continuation ->
-            val listener = object : RecyclerView.OnScrollListener() {
-                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                    if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
-                        recycler.removeOnScrollListener(this)
-                        if (continuation.isActive) continuation.resume(Unit)
-                    }
-                }
-            }
-            recycler.addOnScrollListener(listener)
-            continuation.invokeOnCancellation { recycler.post { recycler.removeOnScrollListener(listener) } }
-        }
-    }
-
-    internal suspend fun awaitUserScroll() {
-        if (recycler.scrollState == RecyclerView.SCROLL_STATE_IDLE) return
-        suspendCancellableCoroutine<Unit> { continuation ->
-            val listener = object : RecyclerView.OnScrollListener() {
-                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                    if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                        recycler.removeOnScrollListener(this)
-                        if (continuation.isActive) continuation.resume(Unit)
-                    }
-                }
-            }
-            recycler.addOnScrollListener(listener)
-            continuation.invokeOnCancellation { recycler.post { recycler.removeOnScrollListener(listener) } }
-        }
-    }
-
     internal fun visibleTranslationLength(): Int = (0 until recycler.childCount).sumOf { index ->
         val holder = recycler.getChildViewHolder(recycler.getChildAt(index)) as? WebtoonPageHolder
         holder?.visibleTranslationLength() ?: 0

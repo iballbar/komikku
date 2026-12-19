@@ -43,13 +43,10 @@ internal fun PageTranslationState.toOverlay(
         this is PageTranslationState.Loading -> previous?.regions.orEmpty()
         else -> emptyList()
     }
-    // KMK -->
-    val translated = regions.filterNot { it.original }
-    if (translated.isEmpty() && badge == TranslationOverlayState.Badge.Hidden) {
+    if (regions.isEmpty() && badge == TranslationOverlayState.Badge.Hidden) {
         return TranslationOverlayState.Hidden
     }
-    return TranslationOverlayState(translated, badge, onRetry)
-    // KMK <--
+    return TranslationOverlayState(regions, badge, onRetry)
 }
 
 /**

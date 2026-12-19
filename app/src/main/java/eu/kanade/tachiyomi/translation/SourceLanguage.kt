@@ -73,19 +73,9 @@ internal fun targetScript(language: String): PageScript? {
  * True when this bubble still needs the model. A bubble already written in the target language
  * is shown as-is, which is the useful case for a Thai page when the target is Thai.
  */
-// KMK -->
-internal fun needsTranslation(text: String, targetLanguage: String, readEnglish: Boolean = false): Boolean {
+internal fun needsTranslation(text: String, targetLanguage: String): Boolean {
+    val target = targetScript(targetLanguage) ?: return true
     val source = dominantScript(text)
     if (source == PageScript.Unknown) return true
-    if (readEnglish && source == PageScript.Latin) return false
-    return source != targetScript(targetLanguage)
+    return source != target
 }
-
-internal fun speechLocale(script: PageScript): java.util.Locale = when (script) {
-    PageScript.Latin -> java.util.Locale.forLanguageTag("en-US")
-    PageScript.Japanese -> java.util.Locale.forLanguageTag("ja-JP")
-    PageScript.Korean -> java.util.Locale.forLanguageTag("ko-KR")
-    PageScript.Chinese -> java.util.Locale.forLanguageTag("zh-CN")
-    else -> java.util.Locale.forLanguageTag("th-TH")
-}
-// KMK <--

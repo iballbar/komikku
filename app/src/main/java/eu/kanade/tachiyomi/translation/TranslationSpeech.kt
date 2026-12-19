@@ -9,11 +9,7 @@ import java.util.Locale
 import java.util.UUID
 
 // KMK -->
-internal sealed interface SpeechResult {
-    data object Success : SpeechResult
-    data class VoiceMissing(val locale: Locale) : SpeechResult
-    data object Failed : SpeechResult
-}
+internal enum class SpeechResult { Success, VoiceMissing, Failed }
 // KMK <--
 
 internal class TranslationSpeech(context: Context) {
@@ -47,34 +43,25 @@ internal class TranslationSpeech(context: Context) {
     }
 
     // KMK -->
-    suspend fun speak(regions: List<TranslationRegion>, targetLanguage: String, rate: () -> Float): SpeechResult {
+    suspend fun speak(regions: List<TranslationRegion>, rate: () -> Float): SpeechResult {
         if (!initialized.await()) return SpeechResult.Failed
+        if (engine.setLanguage(Locale.forLanguageTag("th-TH")) < TextToSpeech.LANG_AVAILABLE) {
+            return SpeechResult.VoiceMissing
+        }
         for (region in readingOrder(regions)) {
-            val result = speakOne(region, targetLanguage, rate)
-            if (result != SpeechResult.Success) return result
-        }
-        return SpeechResult.Success
-    }
-
-    suspend fun speakOne(region: TranslationRegion, targetLanguage: String, rate: () -> Float): SpeechResult {
-        if (!initialized.await()) return SpeechResult.Failed
-        val script = if (region.original) dominantScript(region.text) else targetScript(targetLanguage)
-        val locale = speechLocale(script ?: PageScript.Unknown)
-        if (engine.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE) {
-            return SpeechResult.VoiceMissing(locale)
-        }
-        val id = UUID.randomUUID().toString()
-        val finished = CompletableDeferred<Boolean>()
-        synchronized(this) { pending = id to finished }
-        engine.setSpeechRate(rate())
-        if (engine.speak(region.text, TextToSpeech.QUEUE_FLUSH, Bundle(), id) == TextToSpeech.ERROR) {
-            synchronized(this) { if (pending?.first == id) pending = null }
-            return SpeechResult.Failed
-        }
-        try {
-            if (!finished.await()) return SpeechResult.Failed
-        } finally {
-            synchronized(this) { if (pending?.first == id) pending = null }
+            val id = UUID.randomUUID().toString()
+            val finished = CompletableDeferred<Boolean>()
+            synchronized(this) { pending = id to finished }
+            engine.setSpeechRate(rate())
+            if (engine.speak(region.text, TextToSpeech.QUEUE_FLUSH, Bundle(), id) == TextToSpeech.ERROR) {
+                synchronized(this) { if (pending?.first == id) pending = null }
+                return SpeechResult.Failed
+            }
+            try {
+                if (!finished.await()) return SpeechResult.Failed
+            } finally {
+                synchronized(this) { if (pending?.first == id) pending = null }
+            }
         }
         return SpeechResult.Success
     }
