@@ -42,10 +42,18 @@ internal class PageTranslator(
         encoded: EncodedPage,
         config: TranslationConfig,
     ): List<TranslationRegion> {
-        val pending = regions.mapIndexedNotNull { index, region ->
-            if (needsTranslation(region.text, config.language)) index to region else null
+        // KMK -->
+        val marked = regions.map { region ->
+            region.copy(
+                original = !needsTranslation(region.text, config.language, config.readEnglish),
+                source = dominantScript(region.text),
+            )
         }
-        if (pending.isEmpty()) return regions
+        val pending = marked.mapIndexedNotNull { index, region ->
+            if (!region.original) index to region else null
+        }
+        if (pending.isEmpty()) return marked
+        // KMK <--
         if (!config.visionConfigured) throw TranslationFailure("Translation endpoint is not configured")
         val prompt = ocrUserPrompt(
             language = config.language,
@@ -55,7 +63,9 @@ internal class PageTranslator(
         val images = sampleImages(encoded.slices, limit = 3)
         val raw = complete(config, ocrSystemPrompt(), prompt, images, allowTextOnlyRetry = true)
         val translations = parseIndexedTranslations(raw, regions.size)
-        return regions.mapIndexed { index, region ->
+        // KMK -->
+        return marked.mapIndexed { index, region ->
+            // KMK <--
             val replacement = translations[index]
             if (replacement.isNullOrBlank()) region else region.copy(text = replacement)
         }
@@ -67,7 +77,10 @@ internal class PageTranslator(
             val prompt = visionUserPrompt(config.language, config.customPrompt, slice.slice, encoded.height)
             val raw = complete(config, visionSystemPrompt(), prompt, listOf(slice.jpeg), allowTextOnlyRetry = false)
             val parsed = parseVisionRegions(raw, slice.outputWidth, slice.outputHeight)
+            // KMK -->
             placeSliceRegions(encoded.width, encoded.height, slice.slice, slices, parsed)
+                .map { it.copy(source = PageScript.Unknown) }
+            // KMK <--
         }
         return TranslationPage(encoded.width, encoded.height, regions)
     }

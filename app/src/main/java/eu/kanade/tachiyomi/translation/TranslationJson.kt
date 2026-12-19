@@ -36,8 +36,10 @@ internal fun configFingerprint(
     ocrBase: String,
 ): String {
     return sha256Hex(
+        // KMK -->
         listOf(TRANSLATION_PROMPT_VERSION, model.trim(), language.trim(), prompt.trim(), ocrBase)
             .joinToString("\u0000"),
+        // KMK <--
     )
 }
 
@@ -291,6 +293,10 @@ private fun encodePage(page: TranslationPage): JsonObject {
                     add(
                         buildJsonObject {
                             put("text", region.text)
+                            // KMK -->
+                            put("original", region.original)
+                            region.source?.let { put("source", it.name) }
+                            // KMK <--
                             put("x", region.x)
                             put("y", region.y)
                             put("width", region.width)
@@ -315,6 +321,10 @@ private fun decodePage(root: JsonObject): TranslationPage? {
             y = obj.float("y") ?: return@mapNotNull null,
             width = obj.float("width") ?: return@mapNotNull null,
             height = obj.float("height") ?: return@mapNotNull null,
+            // KMK -->
+            original = obj["original"]?.jsonPrimitive?.contentOrNull == "true",
+            source = PageScript.entries.firstOrNull { it.name == (obj["source"] as? JsonPrimitive)?.contentOrNull },
+            // KMK <--
         )
     }
     return TranslationPage(width, height, regions)

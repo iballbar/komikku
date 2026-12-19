@@ -6,6 +6,10 @@ internal data class TranslationRegion(
     val y: Float,
     val width: Float,
     val height: Float,
+    // KMK -->
+    val original: Boolean = false,
+    val source: PageScript? = null,
+    // KMK <--
 )
 
 internal data class TranslationPage(
@@ -13,6 +17,16 @@ internal data class TranslationPage(
     val height: Int,
     val regions: List<TranslationRegion>,
 )
+
+// KMK -->
+internal fun cachedPageValid(page: TranslationPage, readEnglish: Boolean): Boolean = page.regions.all { region ->
+    when (region.source) {
+        null -> !readEnglish
+        PageScript.Latin -> region.original == readEnglish
+        else -> true
+    }
+}
+// KMK <--
 
 /** One OCR line. Box coordinates are pixels of the image that was submitted. */
 internal data class OcrLine(
@@ -62,6 +76,9 @@ internal data class TranslationConfig(
     val customPrompt: String,
     val ocrBase: String,
     val useOcr: Boolean,
+    // KMK -->
+    val readEnglish: Boolean = false,
+    // KMK <--
 ) {
     val visionConfigured: Boolean
         get() = baseUrl.isNotBlank() && model.isNotBlank()
