@@ -54,6 +54,13 @@ class WebtoonViewer(
      */
     val recycler = WebtoonRecyclerView(activity)
 
+    // KMK -->
+    internal fun visibleTranslationLength(): Int = (0 until recycler.childCount).sumOf { index ->
+        val holder = recycler.getChildViewHolder(recycler.getChildAt(index)) as? WebtoonPageHolder
+        holder?.visibleTranslationLength() ?: 0
+    }
+    // KMK <--
+
     /**
      * Frame containing the recycler view.
      */

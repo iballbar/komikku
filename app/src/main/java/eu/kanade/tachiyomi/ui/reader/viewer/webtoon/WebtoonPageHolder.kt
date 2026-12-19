@@ -14,6 +14,8 @@ import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.databinding.ReaderErrorBinding
 import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.translation.PageTranslationController
+import eu.kanade.tachiyomi.translation.PageTranslationState
 import eu.kanade.tachiyomi.translation.TranslationOverlayState
 import eu.kanade.tachiyomi.translation.watchPageTranslation
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
@@ -36,6 +38,8 @@ import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 /**
  * Holder of the webtoon reader for a single page of a chapter.
@@ -78,6 +82,17 @@ class WebtoonPageHolder(
      * Page of a chapter.
      */
     private var page: ReaderPage? = null
+
+    // KMK -->
+    internal fun visibleTranslationLength(): Int {
+        val page = page ?: return 0
+        val state = Injekt.get<PageTranslationController>().state(page).value as? PageTranslationState.Ready ?: return 0
+        if (frame.height <= 0) return 0
+        val top = (-frame.top).coerceAtLeast(0).toFloat() / frame.height
+        val bottom = (viewer.recycler.height - frame.top).coerceAtMost(frame.height).toFloat() / frame.height
+        return state.page.regions.filter { it.y + it.height > top && it.y < bottom }.sumOf { it.text.length }
+    }
+    // KMK <--
 
     private val scope = MainScope()
 
