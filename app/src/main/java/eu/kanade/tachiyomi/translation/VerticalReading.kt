@@ -28,20 +28,24 @@ internal data class StripBubble(
     val bottom: Int,
 )
 
-internal fun stripBubbles(pages: List<StripPage>): List<StripBubble> =
-    pages.takeWhile { it.regions != null }.flatMap { page -> page.bubbles() }
+internal fun stripBubbles(
+    pages: List<StripPage>,
+    direction: ReadingDirection = ReadingDirection.LeftToRight,
+): List<StripBubble> =
+    pages.takeWhile { it.regions != null }.flatMap { page -> page.bubbles(direction) }
 
 // KMK -->
-private fun StripPage.bubbles(): List<StripBubble> = readingOrder(regions.orEmpty()).mapIndexed { index, region ->
-    StripBubble(
-        pageKey = key,
-        index = index,
-        // KMK <--
-        region = region,
-        top = top + (region.y * height).roundToInt(),
-        bottom = top + ((region.y + region.height) * height).roundToInt(),
-    )
-}
+private fun StripPage.bubbles(direction: ReadingDirection): List<StripBubble> =
+    readingOrder(regions.orEmpty(), direction).mapIndexed { index, region ->
+        StripBubble(
+            pageKey = key,
+            index = index,
+            // KMK <--
+            region = region,
+            top = top + (region.y * height).roundToInt(),
+            bottom = top + ((region.y + region.height) * height).roundToInt(),
+        )
+    }
 
 internal sealed interface StripStep {
     data class Speak(val bubble: StripBubble, val scrollBy: Int) : StripStep
@@ -54,6 +58,7 @@ internal fun nextStripStep(
     viewportHeight: Int,
     spoken: Set<Pair<String, Int>>,
     anchorFraction: Float = 1f / 3,
+    direction: ReadingDirection = ReadingDirection.LeftToRight,
 ): StripStep {
     val anchor = (viewportHeight * anchorFraction).roundToInt()
     for (page in pages) {
@@ -61,7 +66,7 @@ internal fun nextStripStep(
             return StripStep.WaitFor(page.key, (page.top - anchor).coerceAtLeast(0))
         }
         // KMK -->
-        for (bubble in page.bubbles()) {
+        for (bubble in page.bubbles(direction)) {
             if (page.key to bubble.index in spoken || bubble.bottom <= 0) continue
             // KMK <--
             val scrollBy = when {
@@ -105,6 +110,22 @@ internal fun pacedMillis(durationMillis: Long): Long = durationMillis.coerceAtLe
 /** Time to scroll [distance] at one screen height per [screenMillis]. */
 internal fun steadyScrollMillis(distance: Int, viewportHeight: Int, screenMillis: Long): Long =
     pacedMillis(distance.toLong() * screenMillis / viewportHeight.coerceAtLeast(1))
+
+/** One screen at a time. A jump to a bubble that is not laid out yet stalls the recycler. */
+internal fun approachDistance(scrollBy: Int, viewportHeight: Int): Int {
+    if (scrollBy <= 0 || viewportHeight <= 0) return 0
+    return minOf(scrollBy, viewportHeight)
+}
+
+/** Pixels to move on one frame so [distance] takes [durationMillis]. */
+internal fun frameScrollStep(distance: Int, durationMillis: Long, frameMillis: Long = 16L): Int {
+    if (distance <= 0 || durationMillis <= 0 || frameMillis <= 0) return 0
+    return (distance.toLong() * frameMillis / durationMillis).toInt().coerceAtLeast(1)
+}
+
+/** Keep moving through a gap. Read-aloud is already the thing driving the scroll. */
+internal fun keepScrollingPastGap(menuVisible: Boolean, canScrollDown: Boolean): Boolean =
+    !menuVisible && canScrollDown
 
 /**
  * Scroll to run while [current] is spoken: bring the [following] bubble to the anchor by the time

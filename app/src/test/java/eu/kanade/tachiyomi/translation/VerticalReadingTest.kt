@@ -30,7 +30,9 @@ class VerticalReadingTest {
             StripPage("one", 0, 1000, listOf(left, lower, right)),
             StripPage("two", 1000, 1000, listOf(next)),
         )
-        stripBubbles(pages).map { it.region.text } shouldBe listOf("right", "left", "lower", "next")
+        stripBubbles(pages).map { it.region.text } shouldBe listOf("left", "right", "lower", "next")
+        stripBubbles(pages, ReadingDirection.RightToLeft).map { it.region.text } shouldBe
+            listOf("right", "left", "lower", "next")
         stripBubbles(pages).map { it.top } shouldBe listOf(100, 100, 500, 1100)
         // KMK -->
         stripBubbles(pages).map { it.index } shouldBe listOf(0, 1, 2, 0)
@@ -140,6 +142,30 @@ class VerticalReadingTest {
         updateSpeechPace(70f, 0, 1000, 1f) shouldBe 70f
         updateSpeechPace(70f, 10, 0, 1f) shouldBe 70f
         updateSpeechPace(70f, 10, 60000, 1f) shouldBe (169f plusOrMinus 0.001f)
+    }
+
+    @Test
+    fun `a far bubble is approached one screen at a time`() {
+        approachDistance(2400, 800) shouldBe 800
+        approachDistance(300, 800) shouldBe 300
+        approachDistance(0, 800) shouldBe 0
+        approachDistance(400, 0) shouldBe 0
+    }
+
+    @Test
+    fun `a frame step keeps the pace and never freezes a real distance`() {
+        frameScrollStep(800, 6000) shouldBe 2
+        frameScrollStep(1000, 1000, frameMillis = 100) shouldBe 100
+        frameScrollStep(30, 6000) shouldBe 1
+        frameScrollStep(0, 6000) shouldBe 0
+        frameScrollStep(800, 0) shouldBe 0
+    }
+
+    @Test
+    fun `a gap keeps scrolling until the strip cannot move`() {
+        keepScrollingPastGap(menuVisible = false, canScrollDown = true) shouldBe true
+        keepScrollingPastGap(menuVisible = true, canScrollDown = true) shouldBe false
+        keepScrollingPastGap(menuVisible = false, canScrollDown = false) shouldBe false
     }
 
     @Test

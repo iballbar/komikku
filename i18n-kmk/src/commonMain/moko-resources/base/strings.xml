@@ -308,6 +308,9 @@
     <string name="pref_translation_read_english">Read English without translating</string>
     <string name="pref_translation_read_recognized">Read the page\'s own text without translating</string>
     <string name="pref_translation_read_recognized_summary">Reads aloud what the OCR server finds on the page, in the page\'s language. Needs an OCR server. Nothing is sent to the translation endpoint.</string>
+    <string name="pref_translation_reading_direction">Reading order</string>
+    <string name="pref_translation_reading_direction_ltr">Left to right</string>
+    <string name="pref_translation_reading_direction_rtl">Right to left</string>
     <string name="translation_speech_failed">Text-to-speech failed. Try again or check your Android text-to-speech settings.</string>
     <string name="translation_reading_controls">Translation reading speeds</string>
 </resources>

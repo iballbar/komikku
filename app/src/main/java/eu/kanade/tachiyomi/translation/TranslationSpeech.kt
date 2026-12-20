@@ -55,9 +55,14 @@ internal class TranslationSpeech(context: Context) {
     }
 
     // KMK -->
-    suspend fun speak(regions: List<TranslationRegion>, targetLanguage: String, rate: () -> Float): SpeechResult {
+    suspend fun speak(
+        regions: List<TranslationRegion>,
+        targetLanguage: String,
+        rate: () -> Float,
+        direction: ReadingDirection = ReadingDirection.LeftToRight,
+    ): SpeechResult {
         if (!initialized.await()) return SpeechResult.Failed
-        for (region in readingOrder(regions)) {
+        for (region in readingOrder(regions, direction)) {
             val result = speakOne(region, targetLanguage, rate)
             if (result != SpeechResult.Success) return result
         }

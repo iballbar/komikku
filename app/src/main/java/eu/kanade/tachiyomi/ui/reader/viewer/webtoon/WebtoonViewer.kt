@@ -79,43 +79,27 @@ class WebtoonViewer(
 
     private fun ReaderPage.stripKey(): String = "${chapter.chapter.id}:$index"
 
-    internal fun pacedScrollBy(dy: Int, durationMillis: Long) {
-        if (dy <= 0) return
-        recycler.smoothScrollBy(0, dy, LinearInterpolator(), durationMillis.toInt())
+    /** Immediate scroll. A smooth scroll is cancelled when a page image changes height. */
+    internal fun scrollByNow(dy: Int): Int {
+        if (dy <= 0) return 0
+        val before = recycler.computeVerticalScrollOffset()
+        recycler.scrollBy(0, dy)
+        return (recycler.computeVerticalScrollOffset() - before).coerceAtLeast(0)
     }
 
-    internal suspend fun pacedScrollByAndWait(dy: Int, durationMillis: Long) {
-        if (dy <= 0) return
-        pacedScrollBy(dy, durationMillis)
-        while (isReaderScrolling) awaitScrollFrame()
+    internal suspend fun awaitNextFrame() {
+        suspendCancellableCoroutine { continuation ->
+            recycler.postOnAnimation {
+                if (continuation.isActive) continuation.resume(Unit)
+            }
+        }
     }
-
-    internal val isReaderScrolling: Boolean
-        get() = recycler.scrollState == RecyclerView.SCROLL_STATE_SETTLING
 
     internal val canScrollDown: Boolean
         get() = recycler.canScrollVertically(1)
 
     internal fun stopReaderScroll() {
         if (!isUserDragging) recycler.stopScroll()
-    }
-
-    internal suspend fun awaitScrollFrame() {
-        if (recycler.scrollState == RecyclerView.SCROLL_STATE_IDLE) return
-        suspendCancellableCoroutine<Unit> { continuation ->
-            val listener = object : RecyclerView.OnScrollListener() {
-                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) = done()
-
-                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) = done()
-
-                private fun done() {
-                    recycler.removeOnScrollListener(this)
-                    if (continuation.isActive) continuation.resume(Unit)
-                }
-            }
-            recycler.addOnScrollListener(listener)
-            continuation.invokeOnCancellation { recycler.post { recycler.removeOnScrollListener(listener) } }
-        }
     }
 
     internal val isUserDragging: Boolean

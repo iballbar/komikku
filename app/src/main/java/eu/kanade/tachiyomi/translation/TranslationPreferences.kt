@@ -15,8 +15,14 @@ internal class TranslationPreferences(
     val readingSpeed = preferenceStore.getInt("kmk_translation_reading_speed", 15)
     val readEnglish = preferenceStore.getBoolean("kmk_translation_read_english", false)
     val readRecognized = preferenceStore.getBoolean("kmk_translation_read_recognized", false)
+    val readingDirection = preferenceStore.getString(
+        "kmk_translation_reading_direction",
+        ReadingDirection.LeftToRight.stored,
+    )
 
     fun pageText(): PageText = if (readRecognized.get()) PageText.Recognized else PageText.Translated
+
+    fun resolvedReadingDirection(): ReadingDirection = ReadingDirection.fromStored(readingDirection.get())
     // KMK <--
 
     val enabled: Preference<Boolean> = preferenceStore.getBoolean("kmk_translation_enabled", false)

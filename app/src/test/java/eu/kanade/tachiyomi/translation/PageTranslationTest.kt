@@ -120,6 +120,18 @@ class PageTranslationTest {
     }
 
     @Test
+    fun `a line under a bubble does not join the side bubble it barely crosses`() {
+        val merged = clusterLines(
+            listOf(
+                TextLine("above", 0.9f, 10f, 10f, 80f, 30f),
+                TextLine("side", 0.9f, 90f, 28f, 160f, 48f),
+                TextLine("below", 0.9f, 10f, 50f, 120f, 70f),
+            ),
+        )
+        merged.map { it.text } shouldBe listOf("above below", "side")
+    }
+
+    @Test
     fun `thai source is kept when the target is thai`() {
         needsTranslation("สวัสดีครับ", "Thai") shouldBe false
         needsTranslation("สวัสดีครับ", "th") shouldBe false
