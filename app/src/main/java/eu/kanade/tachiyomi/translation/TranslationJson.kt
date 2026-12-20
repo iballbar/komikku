@@ -43,6 +43,14 @@ internal fun configFingerprint(
     )
 }
 
+// KMK -->
+internal fun recognizedFingerprint(ocrBase: String): String {
+    return sha256Hex(listOf("recognized", RECOGNITION_VERSION, ocrBase).joinToString("\u0000"))
+}
+
+private const val RECOGNITION_VERSION = "1"
+// KMK <--
+
 /** Strips a trailing slash and a trailing `/ocr`, matching the userscript's `serverBase`. */
 internal fun ocrServerBase(url: String): String {
     return url.trim().replace(Regex("/+$"), "").replace(Regex("/ocr$"), "")

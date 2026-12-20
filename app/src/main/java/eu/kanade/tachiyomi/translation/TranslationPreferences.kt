@@ -14,6 +14,9 @@ internal class TranslationPreferences(
     val speechRate = preferenceStore.getInt("kmk_translation_speech_rate", 10)
     val readingSpeed = preferenceStore.getInt("kmk_translation_reading_speed", 15)
     val readEnglish = preferenceStore.getBoolean("kmk_translation_read_english", false)
+    val readRecognized = preferenceStore.getBoolean("kmk_translation_read_recognized", false)
+
+    fun pageText(): PageText = if (readRecognized.get()) PageText.Recognized else PageText.Translated
     // KMK <--
 
     val enabled: Preference<Boolean> = preferenceStore.getBoolean("kmk_translation_enabled", false)
@@ -34,6 +37,24 @@ internal class TranslationPreferences(
         val llm = baseUrl.get().isNotBlank() && model.get().isNotBlank()
         return llm || ocrServerUrl.get().isNotBlank()
     }
+
+    // KMK -->
+    fun fingerprint(text: PageText): String = when (text) {
+        PageText.Translated -> fingerprint()
+        PageText.Recognized -> recognizedFingerprint(ocrServerBase(ocrServerUrl.get()))
+    }
+
+    /** The fingerprint of what the reader shows, which follows [readRecognized]. */
+    fun readerFingerprintChanges(): Flow<String> {
+        return combine(
+            fingerprintChanges(),
+            ocrServerUrl.changes(),
+            readRecognized.changes(),
+        ) { translated, ocrUrl, recognized ->
+            if (recognized) recognizedFingerprint(ocrServerBase(ocrUrl)) else translated
+        }.distinctUntilChanged()
+    }
+    // KMK <--
 
     fun fingerprint(): String {
         return configFingerprint(

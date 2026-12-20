@@ -302,6 +302,26 @@ class PageTranslationTest {
         translated.page.regions.single().text shouldBe "สวัสดี"
         translated.page.regions.single().original shouldBe false
     }
+
+    @Test
+    fun `recognizing a page keeps every script as written and never asks the model`() = runBlocking<Unit> {
+        var calls = 0
+        val translator = PageTranslator(
+            vision = VisionChat {
+                calls++
+                """{"translations":[{"index":0,"text":"สวัสดี"}]}"""
+            },
+            ocr = SliceOcr { listOf(OcrLine("こんにちは", 0.95f, 10f, 20f, 200f, 80f)) },
+        )
+        val region = translator.recognize(samplePage())?.regions?.single() ?: error("expected the OCR text")
+        region.text shouldBe "こんにちは"
+        region.original shouldBe true
+        region.source shouldBe PageScript.Japanese
+        calls shouldBe 0
+
+        val blank = PageTranslator(vision = VisionChat { error("not asked") }, ocr = SliceOcr { emptyList() })
+        blank.recognize(samplePage()) shouldBe null
+    }
     // KMK <--
 
     private fun samplePage(): EncodedPage {
