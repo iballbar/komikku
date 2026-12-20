@@ -73,7 +73,7 @@ internal class PageTranslationController(
     init {
         // KMK -->
         scope.launch {
-            preferences.fingerprintChanges().collect { fingerprint ->
+            preferences.readerFingerprintChanges().collect { fingerprint ->
                 val running = jobs.entries.map { it.key to it.value }
                 running.forEach { (_, job) -> job.cancel() }
                 running.forEach { (key, job) ->
@@ -156,9 +156,8 @@ internal class PageTranslationController(
         if (jobs[key]?.isActive == true) return
         val ready = states[key]?.value as? PageTranslationState.Ready
         // KMK -->
-        if (ready != null && ready.fingerprint == preferences.fingerprint() &&
-            cachedPageValid(ready.page, preferences.readEnglish.get())
-        ) {
+        val text = preferences.pageText()
+        if (ready != null && ready.fingerprint == preferences.fingerprint(text) && usable(ready.page, text)) {
             return
         }
         // KMK <--
@@ -190,7 +189,10 @@ internal class PageTranslationController(
             return
         }
         val bytes = open().use { it.readBytes() }
-        val state = when (val outcome = translateImage(chapterId(page), position(page), bytes, dropCached)) {
+        // KMK -->
+        val outcome = translateImage(chapterId(page), position(page), bytes, dropCached, preferences.pageText())
+        val state = when (outcome) {
+            // KMK <--
             is ImageTranslation.Translated -> PageTranslationState.Ready(outcome.page, outcome.fingerprint)
             ImageTranslation.Animated -> PageTranslationState.Idle
             ImageTranslation.Unusable -> PageTranslationState.Failed
@@ -202,21 +204,28 @@ internal class PageTranslationController(
      * Translates one page image of a chapter, or serves it from the cache, and records the page's
      * [position] in the chapter so the chapter list can count translated pages. The reader and
      * pre-translation both come here, so they share the cache and the two request permits.
+     * Pre-translation always asks for [PageText.Translated]. A [PageText.Recognized] page is cached
+     * under its own fingerprint and is never sent to the translation endpoint.
      */
     suspend fun translateImage(
         chapterId: Long,
         position: PagePosition?,
         bytes: ByteArray,
         dropCached: Boolean = false,
+        // KMK -->
+        text: PageText = PageText.Translated,
+        // KMK <--
     ): ImageTranslation {
         if (bytes.size > MAX_IMAGE_BYTES) return ImageTranslation.Unusable
         if (encoder.isAnimated(bytes)) return ImageTranslation.Animated
-        val fingerprint = preferences.fingerprint()
+        // KMK -->
+        val fingerprint = preferences.fingerprint(text)
+        // KMK <--
         val cacheKey = TranslationCacheKey(chapterId, fingerprint, sha256Hex(bytes))
         if (dropCached) cache.remove(cacheKey)
         val cached = cache.get(cacheKey)
         // KMK -->
-        if (cached != null && cachedPageValid(cached, preferences.readEnglish.get())) {
+        if (cached != null && usable(cached, text)) {
             // KMK <--
             cache.put(cacheKey, cached, position)
             return ImageTranslation.Translated(cached, fingerprint)
@@ -228,17 +237,34 @@ internal class PageTranslationController(
             ocrStatusFlow.value = if (useOcr) OcrServerStatus.Ready else OcrServerStatus.Unreachable
         }
         val config = preferences.toConfig(useOcr = useOcr, apiKey = secrets.apiKey())
-        if (!config.useOcr && !config.visionConfigured) return ImageTranslation.Unusable
+        // KMK -->
+        val readable = when (text) {
+            PageText.Translated -> config.useOcr || config.visionConfigured
+            PageText.Recognized -> useOcr
+        }
+        if (!readable) return ImageTranslation.Unusable
         val encoded = encoder.encode(bytes)
-        val outcome = permits.withPermit {
-            PageTranslator(
+        val page = permits.withPermit {
+            val translator = PageTranslator(
                 vision = vision,
                 ocr = if (useOcr) ocrHttp.recognizer(ocrBase, token) else null,
-            ).translate(encoded, config)
-        }
-        cache.put(cacheKey, outcome.page, position)
-        return ImageTranslation.Translated(outcome.page, fingerprint)
+            )
+            when (text) {
+                PageText.Translated -> translator.translate(encoded, config).page
+                PageText.Recognized -> translator.recognize(encoded)
+            }
+        } ?: return ImageTranslation.Unusable
+        cache.put(cacheKey, page, position)
+        return ImageTranslation.Translated(page, fingerprint)
+        // KMK <--
     }
+
+    // KMK -->
+    private fun usable(page: TranslationPage, text: PageText): Boolean = when (text) {
+        PageText.Translated -> cachedPageValid(page, preferences.readEnglish.get())
+        PageText.Recognized -> true
+    }
+    // KMK <--
 
     private suspend fun awaitImage(page: ReaderPage): (() -> java.io.InputStream)? {
         if (page.status == Page.State.Ready && page.stream != null) return page.stream

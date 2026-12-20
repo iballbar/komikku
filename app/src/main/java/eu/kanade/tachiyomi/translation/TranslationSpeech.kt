@@ -14,6 +14,14 @@ internal sealed interface SpeechResult {
     data class VoiceMissing(val locale: Locale) : SpeechResult
     data object Failed : SpeechResult
 }
+
+internal data class Utterance(val text: String, val locale: Locale)
+
+/** A region kept in the page's own language is voiced by its script, a translated one by the target language. */
+internal fun utterance(region: TranslationRegion, targetLanguage: String): Utterance {
+    val script = if (region.original) dominantScript(region.text) else targetScript(targetLanguage)
+    return Utterance(region.text, speechLocale(script ?: PageScript.Unknown))
+}
 // KMK <--
 
 internal class TranslationSpeech(context: Context) {
@@ -58,16 +66,15 @@ internal class TranslationSpeech(context: Context) {
 
     suspend fun speakOne(region: TranslationRegion, targetLanguage: String, rate: () -> Float): SpeechResult {
         if (!initialized.await()) return SpeechResult.Failed
-        val script = if (region.original) dominantScript(region.text) else targetScript(targetLanguage)
-        val locale = speechLocale(script ?: PageScript.Unknown)
-        if (engine.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE) {
-            return SpeechResult.VoiceMissing(locale)
+        val utterance = utterance(region, targetLanguage)
+        if (engine.setLanguage(utterance.locale) < TextToSpeech.LANG_AVAILABLE) {
+            return SpeechResult.VoiceMissing(utterance.locale)
         }
         val id = UUID.randomUUID().toString()
         val finished = CompletableDeferred<Boolean>()
         synchronized(this) { pending = id to finished }
         engine.setSpeechRate(rate())
-        if (engine.speak(region.text, TextToSpeech.QUEUE_FLUSH, Bundle(), id) == TextToSpeech.ERROR) {
+        if (engine.speak(utterance.text, TextToSpeech.QUEUE_FLUSH, Bundle(), id) == TextToSpeech.ERROR) {
             synchronized(this) { if (pending?.first == id) pending = null }
             return SpeechResult.Failed
         }

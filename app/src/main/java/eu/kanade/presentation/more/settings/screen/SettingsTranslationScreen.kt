@@ -87,6 +87,11 @@ object SettingsTranslationScreen : SearchableSettings {
                         title = stringResource(KMR.strings.pref_translation_read_english),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = preferences.readRecognized,
+                        title = stringResource(KMR.strings.pref_translation_read_recognized),
+                        subtitle = stringResource(KMR.strings.pref_translation_read_recognized_summary),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = preferences.textAwareScroll,
                         title = stringResource(KMR.strings.translation_text_aware_scroll),
                     ),

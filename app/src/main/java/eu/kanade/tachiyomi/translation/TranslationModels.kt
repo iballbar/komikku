@@ -26,6 +26,12 @@ internal fun cachedPageValid(page: TranslationPage, readEnglish: Boolean): Boole
         else -> true
     }
 }
+
+/** What the reader asks of a page: its text in the target language, or the text as the page prints it. */
+internal enum class PageText {
+    Translated,
+    Recognized,
+}
 // KMK <--
 
 /** One OCR line. Box coordinates are pixels of the image that was submitted. */

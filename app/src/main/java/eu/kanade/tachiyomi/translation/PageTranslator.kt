@@ -23,8 +23,25 @@ internal class PageTranslator(
         return TranslateOutcome(translateFromVision(encoded, config), MODE_VISION)
     }
 
+    // KMK -->
+    /** The page's own text, one region per bubble. It never reaches the translation endpoint. */
+    suspend fun recognize(encoded: EncodedPage): TranslationPage? {
+        val regions = recognizeRegions(encoded) ?: return null
+        return TranslationPage(
+            encoded.width,
+            encoded.height,
+            regions.map { region -> region.copy(original = true, source = dominantScript(region.text)) },
+        )
+    }
+
     private suspend fun translateFromOcr(encoded: EncodedPage, config: TranslationConfig): TranslationPage? {
-        val client = ocr ?: return null
+        val regions = recognizeRegions(encoded) ?: return null
+        return TranslationPage(encoded.width, encoded.height, fillTranslations(regions, encoded, config))
+    }
+
+    private suspend fun recognizeRegions(encoded: EncodedPage): List<TranslationRegion>? {
+        val client = ocr ?: throw TranslationFailure("OCR server is not available")
+        // KMK <--
         val slices = encoded.slices.map { it.slice }
         val recognitions = encoded.slices.map { slice ->
             SliceRecognition(
@@ -33,8 +50,9 @@ internal class PageTranslator(
                 lines = client.recognize(slice.jpeg),
             )
         }
-        val regions = layoutRecognizedPage(encoded.width, encoded.height, slices, recognitions) ?: return null
-        return TranslationPage(encoded.width, encoded.height, fillTranslations(regions, encoded, config))
+        // KMK -->
+        return layoutRecognizedPage(encoded.width, encoded.height, slices, recognitions)
+        // KMK <--
     }
 
     private suspend fun fillTranslations(

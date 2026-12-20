@@ -306,6 +306,8 @@
     <string name="translation_voice_missing">Thai text-to-speech is unavailable. Install a Thai voice in Android text-to-speech settings.</string>
     <string name="translation_voice_missing_language">%1$s text-to-speech is unavailable. Install a %1$s voice in Android text-to-speech settings.</string>
     <string name="pref_translation_read_english">Read English without translating</string>
+    <string name="pref_translation_read_recognized">Read the page\'s own text without translating</string>
+    <string name="pref_translation_read_recognized_summary">Reads aloud what the OCR server finds on the page, in the page\'s language. Needs an OCR server. Nothing is sent to the translation endpoint.</string>
     <string name="translation_speech_failed">Text-to-speech failed. Try again or check your Android text-to-speech settings.</string>
     <string name="translation_reading_controls">Translation reading speeds</string>
 </resources>
