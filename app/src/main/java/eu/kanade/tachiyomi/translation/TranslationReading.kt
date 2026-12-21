@@ -13,6 +13,9 @@ internal enum class ReadingDirection(val stored: String) {
         fun fromStored(value: String): ReadingDirection = entries.find { it.stored == value } ?: LeftToRight
     }
 }
+
+/** One stored value per manga. An unset manga stays [ReadingDirection.LeftToRight]. */
+internal fun readingDirectionKey(mangaId: Long) = "kmk_translation_reading_direction_$mangaId"
 // KMK <--
 
 internal fun readingOrder(

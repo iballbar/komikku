@@ -728,7 +728,7 @@ class ReaderActivity : BaseActivity() {
         val autoReading by autoRead.collectAsState()
         var showReadingControls by remember { mutableStateOf(false) }
         if (showReadingControls) {
-            ReadingSpeedDialog(translationPreferences) { showReadingControls = false }
+            ReadingSpeedDialog(translationPreferences, viewModel.manga?.id) { showReadingControls = false }
         }
         // KMK <--
         val configuration = LocalConfiguration.current
@@ -866,20 +866,25 @@ class ReaderActivity : BaseActivity() {
                 selectedTranslationPage,
                 autoRead,
                 translationPreferences.enabled.changes(),
-                translationPreferences.readingDirection.changes(),
+                viewModel.state.map { it.manga?.id }.distinctUntilChanged(),
                 viewModel.state.map { it.viewer to it.viewerChapters?.currChapter }.distinctUntilChanged(),
-            ) { page, enabled, translation, direction, (viewer, chapter) ->
+            ) { page, enabled, translation, mangaId, (viewer, chapter) ->
                 val target = when {
                     !enabled || !translation -> null
                     viewer is WebtoonViewer -> StripTarget(viewer, chapter)
                     else -> page
                 }
-                target to ReadingDirection.fromStored(direction)
-            }.distinctUntilChanged().flatMapLatest { (target, direction) ->
-                if (target is ReaderPage) {
-                    translationController.state(target).map { Triple(target, it, direction) }
-                } else {
-                    flowOf(Triple(target, null, direction))
+                target to mangaId
+            }.distinctUntilChanged().flatMapLatest { (target, mangaId) ->
+                val stored = mangaId?.let { translationPreferences.readingDirection(it).changes() }
+                    ?: flowOf(ReadingDirection.LeftToRight.stored)
+                stored.flatMapLatest { direction ->
+                    val resolved = ReadingDirection.fromStored(direction)
+                    if (target is ReaderPage) {
+                        translationController.state(target).map { Triple(target, it, resolved) }
+                    } else {
+                        flowOf(Triple(target, null, resolved))
+                    }
                 }
             }.collectLatest { (target, state, direction) ->
                 speechJob?.cancel()
@@ -947,7 +952,7 @@ class ReaderActivity : BaseActivity() {
                     viewModel.state.value.autoScroll,
                     readerPreferences.autoscrollInterval.get(),
                 )
-                val direction = translationPreferences.resolvedReadingDirection()
+                val direction = currentReadingDirection()
                 when (val step = nextStripStep(pages, viewport, spokenBubbles, direction = direction)) {
                     is StripStep.Speak -> {
                         val distance = approachDistance(step.scrollBy, viewport)
@@ -979,6 +984,11 @@ class ReaderActivity : BaseActivity() {
         } finally {
             viewer.stopReaderScroll()
         }
+    }
+
+    private fun currentReadingDirection(): ReadingDirection {
+        val mangaId = viewModel.manga?.id ?: return ReadingDirection.LeftToRight
+        return translationPreferences.resolvedReadingDirection(mangaId)
     }
 
     /** One frame toward [distance]. Checks the strip again before the next frame, so a far bubble cannot be jumped. */
@@ -1026,7 +1036,7 @@ class ReaderActivity : BaseActivity() {
         speechMillis: Long,
         screenMillis: Long,
     ) {
-        val direction = translationPreferences.resolvedReadingDirection()
+        val direction = currentReadingDirection()
         while (true) {
             currentCoroutineContext().ensureActive()
             val pages = viewer.stripPages { translationController.state(it).value }

@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -23,12 +24,19 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 
 @Composable
-internal fun ReadingSpeedDialog(preferences: TranslationPreferences, onDismiss: () -> Unit) {
+internal fun ReadingSpeedDialog(
+    preferences: TranslationPreferences,
+    mangaId: Long?,
+    onDismiss: () -> Unit,
+) {
     val rate by preferences.speechRate.collectAsState()
     val speed by preferences.readingSpeed.collectAsState()
     // KMK -->
     val recognized by preferences.readRecognized.collectAsState()
-    val directionStored by preferences.readingDirection.collectAsState()
+    val directionPreference = remember(mangaId) {
+        preferences.readingDirection(mangaId ?: 0L)
+    }
+    val directionStored by directionPreference.collectAsState()
     val direction = ReadingDirection.fromStored(directionStored)
     // KMK <--
     AlertDialog(
@@ -50,6 +58,7 @@ internal fun ReadingSpeedDialog(preferences: TranslationPreferences, onDismiss: 
                     Switch(checked = recognized, onCheckedChange = null)
                 }
                 Text(stringResource(KMR.strings.pref_translation_reading_direction))
+                Text(stringResource(KMR.strings.pref_translation_reading_direction_summary))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -57,7 +66,9 @@ internal fun ReadingSpeedDialog(preferences: TranslationPreferences, onDismiss: 
                     ReadingDirection.entries.forEach { option ->
                         FilterChip(
                             selected = direction == option,
-                            onClick = { preferences.readingDirection.set(option.stored) },
+                            onClick = {
+                                if (mangaId != null) preferences.readingDirection(mangaId).set(option.stored)
+                            },
                             label = { Text(stringResource(option.label())) },
                         )
                     }

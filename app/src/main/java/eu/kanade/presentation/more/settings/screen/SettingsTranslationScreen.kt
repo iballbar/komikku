@@ -26,14 +26,12 @@ import eu.kanade.tachiyomi.translation.ConnectionCheck
 import eu.kanade.tachiyomi.translation.ConnectionProblem
 import eu.kanade.tachiyomi.translation.OcrServerStatus
 import eu.kanade.tachiyomi.translation.PageTranslationController
-import eu.kanade.tachiyomi.translation.ReadingDirection
 import eu.kanade.tachiyomi.translation.TranslationCache
 import eu.kanade.tachiyomi.translation.TranslationCacheUsage
 import eu.kanade.tachiyomi.translation.TranslationPreferences
 import eu.kanade.tachiyomi.translation.TranslationSecretStore
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.launch
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.i18n.kmk.KMR
@@ -92,16 +90,6 @@ object SettingsTranslationScreen : SearchableSettings {
                         preference = preferences.readRecognized,
                         title = stringResource(KMR.strings.pref_translation_read_recognized),
                         subtitle = stringResource(KMR.strings.pref_translation_read_recognized_summary),
-                    ),
-                    Preference.PreferenceItem.ListPreference(
-                        preference = preferences.readingDirection,
-                        entries = persistentMapOf(
-                            ReadingDirection.LeftToRight.stored to
-                                stringResource(KMR.strings.pref_translation_reading_direction_ltr),
-                            ReadingDirection.RightToLeft.stored to
-                                stringResource(KMR.strings.pref_translation_reading_direction_rtl),
-                        ),
-                        title = stringResource(KMR.strings.pref_translation_reading_direction),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = preferences.textAwareScroll,
