@@ -56,6 +56,20 @@ internal fun ocrServerBase(url: String): String {
     return url.trim().replace(Regex("/+$"), "").replace(Regex("/ocr$"), "")
 }
 
+// KMK -->
+/** Strips a trailing slash and a pasted `/audio/speech`, leaving the OpenAI-style base such as `.../v1`. */
+internal fun ttsServerBase(url: String): String {
+    return url.trim().replace(Regex("/+$"), "").replace(Regex("/audio/speech$"), "")
+}
+
+internal fun ttsSpeechJson(model: String, input: String): String {
+    return buildJsonObject {
+        put("model", model)
+        put("input", input)
+    }.toString()
+}
+// KMK <--
+
 internal fun chatCompletionsUrl(base: String): String {
     val trimmed = base.trim().replace(Regex("/+$"), "")
     return if (trimmed.endsWith("/chat/completions")) trimmed else "$trimmed/chat/completions"

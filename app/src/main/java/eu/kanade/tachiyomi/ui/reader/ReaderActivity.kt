@@ -97,6 +97,7 @@ import eu.kanade.tachiyomi.translation.StripBubble
 import eu.kanade.tachiyomi.translation.StripStep
 import eu.kanade.tachiyomi.translation.TranslationPreferences
 import eu.kanade.tachiyomi.translation.TranslationSpeech
+import eu.kanade.tachiyomi.translation.TtsProblem
 import eu.kanade.tachiyomi.translation.approachDistance
 import eu.kanade.tachiyomi.translation.estimateSpeechMillis
 import eu.kanade.tachiyomi.translation.frameScrollStep
@@ -899,7 +900,7 @@ class ReaderActivity : BaseActivity() {
                 val page = target as? ReaderPage
                 if (page != null && state is PageTranslationState.Ready && autoRead.value) {
                     val job = lifecycleScope.launch {
-                        val engine = speech ?: TranslationSpeech(this@ReaderActivity).also { speech = it }
+                        val engine = speechEngine()
                         val result = engine.speak(
                             state.page.regions,
                             translationPreferences.targetLanguage.get(),
@@ -918,6 +919,23 @@ class ReaderActivity : BaseActivity() {
                 }
             }
         }
+    }
+
+    private fun speechEngine(): TranslationSpeech {
+        return speech ?: TranslationSpeech(this, ::onTtsServerFallback).also { speech = it }
+    }
+
+    private fun onTtsServerFallback(problem: TtsProblem) {
+        val cause = when (problem) {
+            TtsProblem.Unreachable -> stringResource(KMR.strings.translation_tts_server_unreachable)
+            TtsProblem.RejectedToken -> stringResource(KMR.strings.translation_tts_server_rejected_token)
+            TtsProblem.NotAudio -> stringResource(KMR.strings.translation_tts_server_not_audio)
+            is TtsProblem.Http -> listOf(
+                stringResource(KMR.strings.translation_tts_server_http, problem.status),
+                problem.detail,
+            ).filter { it.isNotBlank() }.joinToString(": ")
+        }
+        toast(stringResource(KMR.strings.translation_tts_server_failed, cause))
     }
 
     private fun onSpeechError(result: SpeechResult) {
@@ -1006,7 +1024,7 @@ class ReaderActivity : BaseActivity() {
         val text = bubble.region.text
         val rate = translationPreferences.speechRate.get() / 10f
         val estimate = estimateSpeechMillis(text.length, speechPace, rate)
-        val engine = speech ?: TranslationSpeech(this).also { speech = it }
+        val engine = speechEngine()
         val started = SystemClock.elapsedRealtime()
         val result = coroutineScope {
             val scrolling = launch { scrollSpokenBubble(viewer, key, estimate, screenMillis) }

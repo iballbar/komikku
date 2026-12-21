@@ -140,7 +140,9 @@ private fun mentionsImages(body: String): Boolean {
     return imageWords.any { body.contains(it, ignoreCase = true) }
 }
 
-private fun errorDetail(body: String, apiKey: String): String {
+// KMK -->
+internal fun errorDetail(body: String, apiKey: String): String {
+    // KMK <--
     val root = runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject
     val error = root?.get("error")
     val message = (error as? JsonObject)?.text("message")

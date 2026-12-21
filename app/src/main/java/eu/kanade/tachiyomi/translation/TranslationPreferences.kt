@@ -39,6 +39,12 @@ internal class TranslationPreferences(
 
     val ocrServerUrl: Preference<String> = preferenceStore.getString("kmk_translation_ocr_url", "")
 
+    // KMK -->
+    val ttsServerUrl: Preference<String> = preferenceStore.getString("kmk_translation_tts_url", "")
+
+    val ttsModel: Preference<String> = preferenceStore.getString("kmk_translation_tts_model", "")
+    // KMK <--
+
     fun isConfigured(): Boolean {
         val llm = baseUrl.get().isNotBlank() && model.get().isNotBlank()
         return llm || ocrServerUrl.get().isNotBlank()
