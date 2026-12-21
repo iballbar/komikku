@@ -17,6 +17,12 @@ internal class TranslationPreferences(
     val readRecognized = preferenceStore.getBoolean("kmk_translation_read_recognized", false)
 
     fun pageText(): PageText = if (readRecognized.get()) PageText.Recognized else PageText.Translated
+
+    fun readingDirection(mangaId: Long): Preference<String> =
+        preferenceStore.getString(readingDirectionKey(mangaId), ReadingDirection.LeftToRight.stored)
+
+    fun resolvedReadingDirection(mangaId: Long): ReadingDirection =
+        ReadingDirection.fromStored(readingDirection(mangaId).get())
     // KMK <--
 
     val enabled: Preference<Boolean> = preferenceStore.getBoolean("kmk_translation_enabled", false)
@@ -32,6 +38,12 @@ internal class TranslationPreferences(
     val customPrompt: Preference<String> = preferenceStore.getString("kmk_translation_custom_prompt", "")
 
     val ocrServerUrl: Preference<String> = preferenceStore.getString("kmk_translation_ocr_url", "")
+
+    // KMK -->
+    val ttsServerUrl: Preference<String> = preferenceStore.getString("kmk_translation_tts_url", "")
+
+    val ttsModel: Preference<String> = preferenceStore.getString("kmk_translation_tts_model", "")
+    // KMK <--
 
     fun isConfigured(): Boolean {
         val llm = baseUrl.get().isNotBlank() && model.get().isNotBlank()

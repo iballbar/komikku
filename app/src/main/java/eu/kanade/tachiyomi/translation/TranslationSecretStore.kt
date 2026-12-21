@@ -14,7 +14,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * API key and OCR token. Ciphertext lives in a private preferences file that is not part of the
+ * API key, OCR token and TTS token. Ciphertext lives in a private preferences file that is not part of the
  * backup, and the values are never written to logs.
  */
 internal class TranslationSecretStore(context: Context) {
@@ -22,16 +22,29 @@ internal class TranslationSecretStore(context: Context) {
     private val apiKeySetFlow = MutableStateFlow(prefs.contains(KEY_API))
     private val ocrTokenSetFlow = MutableStateFlow(prefs.contains(KEY_OCR))
 
+    // KMK -->
+    private val ttsTokenSetFlow = MutableStateFlow(prefs.contains(KEY_TTS))
+    private val present = mapOf(KEY_API to apiKeySetFlow, KEY_OCR to ocrTokenSetFlow, KEY_TTS to ttsTokenSetFlow)
+    // KMK <--
+
     val apiKeySet: StateFlow<Boolean> = apiKeySetFlow.asStateFlow()
     val ocrTokenSet: StateFlow<Boolean> = ocrTokenSetFlow.asStateFlow()
+
+    // KMK -->
+    val ttsTokenSet: StateFlow<Boolean> = ttsTokenSetFlow.asStateFlow()
+
+    fun ttsToken(): String = read(KEY_TTS)
+
+    fun setTtsToken(value: String) = write(KEY_TTS, value)
+    // KMK <--
 
     fun apiKey(): String = read(KEY_API)
 
     fun ocrToken(): String = read(KEY_OCR)
 
-    fun setApiKey(value: String) = write(KEY_API, value, apiKeySetFlow)
+    fun setApiKey(value: String) = write(KEY_API, value)
 
-    fun setOcrToken(value: String) = write(KEY_OCR, value, ocrTokenSetFlow)
+    fun setOcrToken(value: String) = write(KEY_OCR, value)
 
     private fun read(key: String): String {
         val stored = prefs.getString(key, null) ?: return ""
@@ -39,21 +52,25 @@ internal class TranslationSecretStore(context: Context) {
             KeystoreAes.decrypt(stored)
         } catch (_: Exception) {
             prefs.edit().remove(key).apply()
-            if (key == KEY_API) apiKeySetFlow.value = false else ocrTokenSetFlow.value = false
+            // KMK -->
+            present.getValue(key).value = false
+            // KMK <--
             ""
         }
     }
 
-    private fun write(key: String, value: String, present: MutableStateFlow<Boolean>) {
+    // KMK -->
+    private fun write(key: String, value: String) {
         val trimmed = value.trim()
         if (trimmed.isEmpty()) {
             prefs.edit().remove(key).apply()
-            present.value = false
+            present.getValue(key).value = false
             return
         }
         prefs.edit().putString(key, KeystoreAes.encrypt(trimmed)).apply()
-        present.value = true
+        present.getValue(key).value = true
     }
+    // KMK <--
 
     private object KeystoreAes {
         private const val ALIAS = "kmk_translation_secrets"
@@ -100,5 +117,9 @@ internal class TranslationSecretStore(context: Context) {
         const val PREFS = "kmk_translation_secrets"
         const val KEY_API = "api_key"
         const val KEY_OCR = "ocr_token"
+
+        // KMK -->
+        const val KEY_TTS = "tts_token"
+        // KMK <--
     }
 }

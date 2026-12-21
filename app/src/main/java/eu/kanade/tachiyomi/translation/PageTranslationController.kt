@@ -306,11 +306,13 @@ internal class PageTranslationController(
         return PagePosition(page.index, pages.count { it !is InsertPage })
     }
 
-    private companion object {
-        const val PREFETCH_COUNT = 4
-        const val MAX_IMAGE_BYTES = 64 * 1024 * 1024
+    // KMK -->
+    companion object {
+        private const val PREFETCH_COUNT = 4
+        private const val MAX_IMAGE_BYTES = 64 * 1024 * 1024
 
-        fun defaultClient(): OkHttpClient {
+        internal fun defaultClient(): OkHttpClient {
+            // KMK <--
             return OkHttpClient.Builder()
                 .connectTimeout(20, TimeUnit.SECONDS)
                 .readTimeout(180, TimeUnit.SECONDS)

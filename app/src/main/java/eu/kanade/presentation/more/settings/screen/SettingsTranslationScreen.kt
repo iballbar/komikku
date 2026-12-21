@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,6 +31,8 @@ import eu.kanade.tachiyomi.translation.TranslationCache
 import eu.kanade.tachiyomi.translation.TranslationCacheUsage
 import eu.kanade.tachiyomi.translation.TranslationPreferences
 import eu.kanade.tachiyomi.translation.TranslationSecretStore
+import eu.kanade.tachiyomi.translation.TtsServerClient
+import eu.kanade.tachiyomi.translation.ttsServerBase
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
@@ -69,6 +72,24 @@ object SettingsTranslationScreen : SearchableSettings {
         var test by remember { mutableStateOf<ConnectionTest>(ConnectionTest.Idle) }
         var cacheUsage by remember { mutableStateOf<TranslationCacheUsage?>(null) }
         LaunchedEffect(ocrUrl) { controller.refreshOcrStatus() }
+        // KMK -->
+        val ttsClient = remember { Injekt.get<TtsServerClient>() }
+        val ttsUrl by preferences.ttsServerUrl.collectAsState()
+        val ttsModel by preferences.ttsModel.collectAsState()
+        val ttsTokenSet by secrets.ttsTokenSet.collectAsState()
+        var ttsStatus by remember { mutableStateOf(OcrServerStatus.NotSet) }
+        var ttsCheck by remember { mutableIntStateOf(0) }
+        LaunchedEffect(ttsUrl, ttsCheck) {
+            val base = ttsServerBase(ttsUrl)
+            if (base.isEmpty()) {
+                ttsStatus = OcrServerStatus.NotSet
+            } else {
+                ttsStatus = OcrServerStatus.Checking
+                val ready = ttsClient.healthy(base, secrets.ttsToken(), force = ttsCheck > 0)
+                ttsStatus = if (ready) OcrServerStatus.Ready else OcrServerStatus.Unreachable
+            }
+        }
+        // KMK <--
         LaunchedEffect(Unit) { cacheUsage = withIOContext { cache.usage() } }
 
         return listOf(
@@ -181,6 +202,47 @@ object SettingsTranslationScreen : SearchableSettings {
                         enabled = ocrUrl.isNotBlank(),
                         onClick = { controller.refreshOcrStatus() },
                     ),
+                    // KMK -->
+                    optionalTextPreference(
+                        title = stringResource(KMR.strings.pref_translation_tts_url),
+                        value = ttsUrl,
+                        emptyLabel = stringResource(KMR.strings.pref_translation_tts_not_set),
+                        dialogText = stringResource(KMR.strings.pref_translation_tts_url_summary),
+                        onSave = { preferences.ttsServerUrl.set(it.trim()) },
+                    ),
+                    optionalTextPreference(
+                        title = stringResource(KMR.strings.pref_translation_tts_model),
+                        value = ttsModel,
+                        emptyLabel = stringResource(KMR.strings.pref_translation_tts_model_not_set),
+                        dialogText = stringResource(KMR.strings.pref_translation_tts_model_summary),
+                        onSave = { preferences.ttsModel.set(it.trim()) },
+                    ),
+                    secretPreference(
+                        title = stringResource(KMR.strings.pref_translation_tts_token),
+                        subtitle = stringResource(
+                            if (ttsTokenSet) {
+                                KMR.strings.pref_translation_api_key_set
+                            } else {
+                                KMR.strings.pref_translation_api_key_missing
+                            },
+                        ),
+                        dialogText = stringResource(KMR.strings.pref_translation_tts_token_dialog),
+                        initial = { secrets.ttsToken() },
+                        onSave = { value ->
+                            runCatching { secrets.setTtsToken(value) }
+                                .onSuccess { ttsCheck++ }
+                                .onFailure { context.toast(KMR.strings.pref_translation_secret_failed) }
+                                .isSuccess
+                        },
+                        password = true,
+                    ),
+                    Preference.PreferenceItem.InfoPreference(ttsStatusText(ttsStatus)),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(KMR.strings.pref_translation_tts_check),
+                        enabled = ttsUrl.isNotBlank(),
+                        onClick = { ttsCheck++ },
+                    ),
+                    // KMK <--
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(KMR.strings.pref_translation_check_connection),
                         subtitle = connectionTestText(test, ocrStatus = status.takeIf { ocrUrl.isNotBlank() }),
@@ -225,6 +287,19 @@ object SettingsTranslationScreen : SearchableSettings {
         }
         return stringResource(res)
     }
+
+    // KMK -->
+    @Composable
+    private fun ttsStatusText(status: OcrServerStatus): String {
+        val res = when (status) {
+            OcrServerStatus.NotSet -> KMR.strings.pref_translation_tts_not_set
+            OcrServerStatus.Checking -> KMR.strings.pref_translation_tts_checking
+            OcrServerStatus.Ready -> KMR.strings.pref_translation_tts_ready
+            OcrServerStatus.Unreachable -> KMR.strings.pref_translation_tts_unreachable
+        }
+        return stringResource(res)
+    }
+    // KMK <--
 
     @Composable
     private fun connectionTestText(test: ConnectionTest, ocrStatus: OcrServerStatus?): String {

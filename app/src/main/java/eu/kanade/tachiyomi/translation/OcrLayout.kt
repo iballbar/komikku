@@ -22,16 +22,21 @@ internal fun clusterLines(lines: List<TextLine>): List<TextLine> {
     for (line in sorted) {
         val height = maxOf(8f, line.y1 - line.y0)
         var best: Cluster? = null
-        for (index in clusters.indices.reversed()) {
-            val cluster = clusters[index]
+        var bestOverlap = 0f
+        var bestGap = Float.POSITIVE_INFINITY
+        for (cluster in clusters) {
             val gap = line.y0 - cluster.y1
+            if (gap < -height * 0.6f || gap > height * 1.3f) continue
             val overlap = minOf(cluster.x1, line.x1) - maxOf(cluster.x0, line.x0)
             val minWidth = minOf(cluster.x1 - cluster.x0, line.x1 - line.x0).takeIf { it > 0f } ?: 1f
-            if (gap >= -height * 0.6f && gap <= height * 1.3f && overlap / minWidth > 0.25f) {
+            if (overlap / minWidth <= 0.25f) continue
+            // The cluster added last is often a side bubble. Prefer the one this line actually covers.
+            val closer = overlap > bestOverlap + 0.5f || (overlap >= bestOverlap - 0.5f && gap < bestGap)
+            if (best == null || closer) {
                 best = cluster
-                break
+                bestOverlap = overlap
+                bestGap = gap
             }
-            if (gap > height * 4f) break
         }
         if (best != null) {
             best.texts += line.text

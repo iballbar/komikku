@@ -17,6 +17,7 @@ import eu.kanade.tachiyomi.translation.PageTranslationController
 import eu.kanade.tachiyomi.translation.TranslationCache
 import eu.kanade.tachiyomi.translation.TranslationPreferences
 import eu.kanade.tachiyomi.translation.TranslationSecretStore
+import eu.kanade.tachiyomi.translation.TtsServerClient
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.PreferenceStore
@@ -119,6 +120,7 @@ class PreferenceModule(val app: Application) : InjektModule {
                 onQueued = { ChapterTranslationJob.start(app) },
             )
         }
+        addSingletonFactory { TtsServerClient(PageTranslationController.defaultClient()) }
         // KMK <--
     }
 }

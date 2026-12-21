@@ -269,6 +269,18 @@
     <string name="pref_translation_ocr_checking">Checking the OCR server…</string>
     <string name="pref_translation_ocr_not_set">No OCR server. The vision model finds the text.</string>
     <string name="pref_translation_ocr_check">Check OCR server</string>
+    <string name="pref_translation_tts_url">TTS server URL</string>
+    <string name="pref_translation_tts_url_summary">Optional. An OpenAI-style base URL, such as https://example.com/v1. A trailing / or /audio/speech is removed. Read-aloud posts each bubble to POST /audio/speech as JSON with model and input, and plays the audio it returns. The check calls GET /models. When this is empty or the server fails, the phone\'s voice reads instead. Over http, the token and the text are sent unencrypted.</string>
+    <string name="pref_translation_tts_model">TTS model</string>
+    <string name="pref_translation_tts_model_summary">The model name sent with each request, such as juti-tts-balance-dec.</string>
+    <string name="pref_translation_tts_model_not_set">No model set</string>
+    <string name="pref_translation_tts_token">TTS token</string>
+    <string name="pref_translation_tts_token_dialog">Optional Bearer token for the TTS server. Stored encrypted on this device. Leave empty to clear it.</string>
+    <string name="pref_translation_tts_ready">TTS server ready</string>
+    <string name="pref_translation_tts_unreachable">TTS server check failed. Read-aloud still tries the server and uses the phone\'s voice when it fails.</string>
+    <string name="pref_translation_tts_checking">Checking the TTS server…</string>
+    <string name="pref_translation_tts_not_set">No TTS server. The phone\'s voice reads aloud.</string>
+    <string name="pref_translation_tts_check">Check TTS server</string>
     <string name="pref_translation_secret_failed">Couldn\'t save that secret on this device</string>
     <string name="pref_translation_check_connection">Test connection</string>
     <string name="pref_translation_check_connection_summary">Sends two small requests to check the URL, API key, model and image reading</string>
@@ -308,6 +320,15 @@
     <string name="pref_translation_read_english">Read English without translating</string>
     <string name="pref_translation_read_recognized">Read the page\'s own text without translating</string>
     <string name="pref_translation_read_recognized_summary">Reads aloud what the OCR server finds on the page, in the page\'s language. Needs an OCR server. Nothing is sent to the translation endpoint.</string>
+    <string name="pref_translation_reading_direction">Reading order</string>
+    <string name="pref_translation_reading_direction_summary">Saved for this series</string>
+    <string name="pref_translation_reading_direction_ltr">Left to right</string>
+    <string name="pref_translation_reading_direction_rtl">Right to left</string>
     <string name="translation_speech_failed">Text-to-speech failed. Try again or check your Android text-to-speech settings.</string>
     <string name="translation_reading_controls">Translation reading speeds</string>
+    <string name="translation_tts_server_failed">TTS server failed (%1$s). Using the phone\'s voice for now.</string>
+    <string name="translation_tts_server_unreachable">can\'t reach the server</string>
+    <string name="translation_tts_server_rejected_token">token rejected</string>
+    <string name="translation_tts_server_http">HTTP %1$d</string>
+    <string name="translation_tts_server_not_audio">no playable audio</string>
 </resources>

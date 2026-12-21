@@ -1,12 +1,26 @@
 package eu.kanade.tachiyomi.translation
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.MediaDataSource
+import android.media.MediaPlayer
+import android.media.PlaybackParams
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import java.util.Locale
 import java.util.UUID
+import kotlin.coroutines.resume
 
 // KMK -->
 internal sealed interface SpeechResult {
@@ -24,11 +38,31 @@ internal fun utterance(region: TranslationRegion, targetLanguage: String): Utter
 }
 // KMK <--
 
-internal class TranslationSpeech(context: Context) {
+internal class TranslationSpeech(
+    context: Context,
+    // KMK -->
+    onServerFallback: (TtsProblem) -> Unit,
+    // KMK <--
+) {
     private val initialized = CompletableDeferred<Boolean>()
     private val engine = TextToSpeech(context) { initialized.complete(it == TextToSpeech.SUCCESS) }
     // KMK -->
     private var pending: Pair<String, CompletableDeferred<Boolean>>? = null
+    private val preferences: TranslationPreferences = Injekt.get()
+    private val secrets: TranslationSecretStore = Injekt.get()
+    private val serverVoice = ServerVoice(
+        client = Injekt.get(),
+        server = ::configuredServer,
+        player = MediaAudioPlayer(),
+        now = SystemClock::elapsedRealtime,
+        onFallback = onServerFallback,
+    )
+
+    private fun configuredServer(): TtsServer? {
+        val base = ttsServerBase(preferences.ttsServerUrl.get())
+        if (base.isEmpty()) return null
+        return TtsServer(base, secrets.ttsToken(), preferences.ttsModel.get().trim())
+    }
     // KMK <--
 
     init {
@@ -55,9 +89,13 @@ internal class TranslationSpeech(context: Context) {
     }
 
     // KMK -->
-    suspend fun speak(regions: List<TranslationRegion>, targetLanguage: String, rate: () -> Float): SpeechResult {
-        if (!initialized.await()) return SpeechResult.Failed
-        for (region in readingOrder(regions)) {
+    suspend fun speak(
+        regions: List<TranslationRegion>,
+        targetLanguage: String,
+        rate: () -> Float,
+        direction: ReadingDirection = ReadingDirection.LeftToRight,
+    ): SpeechResult {
+        for (region in readingOrder(regions, direction)) {
             val result = speakOne(region, targetLanguage, rate)
             if (result != SpeechResult.Success) return result
         }
@@ -65,6 +103,7 @@ internal class TranslationSpeech(context: Context) {
     }
 
     suspend fun speakOne(region: TranslationRegion, targetLanguage: String, rate: () -> Float): SpeechResult {
+        if (serverVoice.speak(region.text, rate())) return SpeechResult.Success
         if (!initialized.await()) return SpeechResult.Failed
         val utterance = utterance(region, targetLanguage)
         if (engine.setLanguage(utterance.locale) < TextToSpeech.LANG_AVAILABLE) {
@@ -88,6 +127,9 @@ internal class TranslationSpeech(context: Context) {
     // KMK <--
 
     fun stop() {
+        // KMK -->
+        serverVoice.stop()
+        // KMK <--
         engine.stop()
         synchronized(this) {
             // KMK -->
@@ -102,3 +144,77 @@ internal class TranslationSpeech(context: Context) {
         engine.shutdown()
     }
 }
+
+// KMK -->
+/** Plays server audio from memory. MediaPlayer is created on the main thread so its callbacks have a Looper. */
+private class MediaAudioPlayer : AudioPlayer {
+    private var current: CancellableContinuation<Boolean>? = null
+    private val main = Handler(Looper.getMainLooper())
+
+    override suspend fun play(bytes: ByteArray, rate: Float): Boolean = withContext(Dispatchers.Main) {
+        suspendCancellableCoroutine { continuation ->
+            val player = MediaPlayer()
+            var released = false
+            fun release() {
+                if (released) return
+                released = true
+                player.release()
+            }
+            current = continuation
+            // Cancellation can run on any thread, and MediaPlayer is only touched on the main one.
+            continuation.invokeOnCancellation { main.post { release() } }
+            fun finish(played: Boolean) {
+                if (released) return
+                release()
+                if (current === continuation) current = null
+                if (continuation.isActive) continuation.resume(played)
+            }
+            try {
+                player.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build(),
+                )
+                player.setDataSource(BytesDataSource(bytes))
+                player.setOnCompletionListener { finish(true) }
+                player.setOnErrorListener { _, _, _ ->
+                    finish(false)
+                    true
+                }
+                player.setOnPreparedListener {
+                    if (released) return@setOnPreparedListener
+                    try {
+                        it.playbackParams = PlaybackParams().setSpeed(rate)
+                        it.start()
+                    } catch (_: Exception) {
+                        finish(false)
+                    }
+                }
+                player.prepareAsync()
+            } catch (_: Exception) {
+                finish(false)
+            }
+        }
+    }
+
+    /** Ends the bubble being played the way cancelling its coroutine would. */
+    override fun stop() {
+        current?.cancel()
+        current = null
+    }
+}
+
+private class BytesDataSource(private val bytes: ByteArray) : MediaDataSource() {
+    override fun getSize(): Long = bytes.size.toLong()
+
+    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+        if (position >= bytes.size) return -1
+        val count = minOf(size.toLong(), bytes.size - position).toInt()
+        System.arraycopy(bytes, position.toInt(), buffer, offset, count)
+        return count
+    }
+
+    override fun close() = Unit
+}
+// KMK <--
