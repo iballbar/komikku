@@ -6,6 +6,8 @@ import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -93,7 +95,6 @@ internal class TranslationSpeech(
         rate: () -> Float,
         direction: ReadingDirection = ReadingDirection.LeftToRight,
     ): SpeechResult {
-        if (!initialized.await()) return SpeechResult.Failed
         for (region in readingOrder(regions, direction)) {
             val result = speakOne(region, targetLanguage, rate)
             if (result != SpeechResult.Success) return result
@@ -148,14 +149,23 @@ internal class TranslationSpeech(
 /** Plays server audio from memory. MediaPlayer is created on the main thread so its callbacks have a Looper. */
 private class MediaAudioPlayer : AudioPlayer {
     private var current: CancellableContinuation<Boolean>? = null
+    private val main = Handler(Looper.getMainLooper())
 
     override suspend fun play(bytes: ByteArray, rate: Float): Boolean = withContext(Dispatchers.Main) {
         suspendCancellableCoroutine { continuation ->
             val player = MediaPlayer()
-            current = continuation
-            continuation.invokeOnCancellation { player.release() }
-            fun finish(played: Boolean) {
+            var released = false
+            fun release() {
+                if (released) return
+                released = true
                 player.release()
+            }
+            current = continuation
+            // Cancellation can run on any thread, and MediaPlayer is only touched on the main one.
+            continuation.invokeOnCancellation { main.post { release() } }
+            fun finish(played: Boolean) {
+                if (released) return
+                release()
                 if (current === continuation) current = null
                 if (continuation.isActive) continuation.resume(played)
             }
@@ -173,6 +183,7 @@ private class MediaAudioPlayer : AudioPlayer {
                     true
                 }
                 player.setOnPreparedListener {
+                    if (released) return@setOnPreparedListener
                     try {
                         it.playbackParams = PlaybackParams().setSpeed(rate)
                         it.start()

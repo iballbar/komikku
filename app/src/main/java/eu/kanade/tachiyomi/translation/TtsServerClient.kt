@@ -1,10 +1,12 @@
 package eu.kanade.tachiyomi.translation
 
+import eu.kanade.tachiyomi.network.await
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -56,7 +58,7 @@ internal class TtsServerClient(
                 return cached.ok
             }
         }
-        val ok = when (val reply = send(get("$normalized/models", token), HEALTH_TIMEOUT_MS)) {
+        val ok = when (val reply = send(HEALTH_TIMEOUT_MS) { get("$normalized/models", token) }) {
             is Sent.Answered ->
                 reply.status in 200..299 &&
                     runCatching { Json.parseToJsonElement(reply.body.decodeToString()) }.isSuccess
@@ -67,13 +69,15 @@ internal class TtsServerClient(
     }
 
     suspend fun synthesize(base: String, token: String, model: String, text: String): TtsReply {
-        val request = Request.Builder()
-            .url("${ttsServerBase(base)}/audio/speech")
-            .header("Accept", "audio/*")
-            .authorized(token)
-            .post(ttsSpeechJson(model, text).toByteArray().toRequestBody(JSON))
-            .build()
-        val reply = when (val sent = send(request, SPEECH_TIMEOUT_MS)) {
+        val sent = send(SPEECH_TIMEOUT_MS) {
+            Request.Builder()
+                .url("${ttsServerBase(base)}/audio/speech")
+                .header("Accept", "audio/*")
+                .authorized(token)
+                .post(ttsSpeechJson(model, text).toByteArray().toRequestBody(JSON))
+                .build()
+        }
+        val reply = when (sent) {
             Sent.Unreachable -> return TtsReply.Failed(TtsProblem.Unreachable)
             is Sent.Answered -> sent
         }
@@ -94,21 +98,29 @@ internal class TtsServerClient(
         return this
     }
 
-    private suspend fun send(request: Request, timeoutMs: Long): Sent = withContext(Dispatchers.IO) {
-        try {
-            val call = http.newCall(request)
-            call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
-            coroutineContext[Job]?.invokeOnCompletion { cause ->
-                if (cause is CancellationException) call.cancel()
+    /** Builds the request here too, so a malformed URL or token counts as an unreachable server. */
+    private suspend fun send(timeoutMs: Long, request: () -> Request): Sent = try {
+        val call = http.newCall(request())
+        call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
+        call.await().use { response ->
+            // await() cancels the call only until the headers arrive, so the body is read where stopping can cancel it.
+            val body = coroutineScope {
+                val read = async(Dispatchers.IO) { response.body.bytes() }
+                try {
+                    read.await()
+                } catch (e: CancellationException) {
+                    call.cancel()
+                    throw e
+                }
             }
-            call.execute().use { response -> Sent.Answered(response.code, response.body.bytes()) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // A cancelled call fails with an IOException, which is the caller stopping, not the server.
-            coroutineContext.ensureActive()
-            Sent.Unreachable
+            Sent.Answered(response.code, body)
         }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // A cancelled call fails with an IOException, which is the caller stopping, not the server.
+        currentCoroutineContext().ensureActive()
+        Sent.Unreachable
     }
 
     private fun serverDetail(body: ByteArray, token: String): String {
@@ -132,8 +144,9 @@ internal class TtsServerClient(
 }
 
 /**
- * Speaks bubbles through the TTS server while one is configured. After a failure the server is
- * skipped for [RETRY_AFTER_MS], and [onFallback] reports only the first failure of a streak.
+ * Speaks bubbles through the TTS server while one is configured. After a failure that server
+ * setting is skipped for [RETRY_AFTER_MS], and [onFallback] reports only the first failure of a
+ * streak. Changed settings are tried at once and start a new streak.
  */
 internal class ServerVoice(
     private val client: TtsServerClient,
@@ -142,24 +155,26 @@ internal class ServerVoice(
     private val now: () -> Long,
     private val onFallback: (TtsProblem) -> Unit,
 ) {
-    /** When the server last failed, or null while it works. */
-    private var failedAt: Long? = null
+    private data class Failure(val server: TtsServer, val at: Long)
+
+    /** The settings that last failed and when, or null while they work. */
+    private var failure: Failure? = null
 
     /** Returns false when the phone's voice has to read the bubble. */
     suspend fun speak(text: String, rate: Float): Boolean {
         val target = server() ?: return false
-        val since = failedAt
-        if (since != null && now() - since < RETRY_AFTER_MS) return false
+        val streak = failure?.takeIf { it.server == target }
+        if (streak != null && now() - streak.at < RETRY_AFTER_MS) return false
         val problem = when (val reply = client.synthesize(target.base, target.token, target.model, text)) {
             is TtsReply.Audio -> if (player.play(reply.bytes, rate)) null else TtsProblem.NotAudio
             is TtsReply.Failed -> reply.problem
         }
         if (problem == null) {
-            failedAt = null
+            failure = null
             return true
         }
-        if (since == null) onFallback(problem)
-        failedAt = now()
+        if (streak == null) onFallback(problem)
+        failure = Failure(target, now())
         return false
     }
 

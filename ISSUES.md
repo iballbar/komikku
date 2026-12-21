@@ -145,3 +145,12 @@ Severity: **race** = only under a thread-timing window, **minor** = small user i
 - **Fix:** replace the rethrow with `ensureActive()` (or `currentCoroutineContext().ensureActive()` in a plain `suspend fun`), so only the coroutine's own cancellation is rethrown and the extension's one is handled as a failure, as global search, the deep link screen and MangaDex Random do since komikku-app/komikku#2068.
 - **Not fixed in komikku-app/komikku#2068:** that PR fixes crashes; these stop an operation without crashing, mostly in upstream code, and each needs its own check of what a failure there should do.
 - **Upstream:** not fixed; `Downloader` rethrows the same way in mihon/main and SY master, and so do `MergedSource` and the merge in `MangaScreen` in SY master.
+
+## Strip read-aloud scrolls and times a bubble before the TTS server's audio starts
+
+- **Severity:** minor (needs a slow TTS server, or one that times out and falls back to the phone's voice)
+- **Where:** `speakStripBubble` in `app/src/main/java/eu/kanade/tachiyomi/ui/reader/ReaderActivity.kt`, with `speakOne` in `app/src/main/java/eu/kanade/tachiyomi/translation/TranslationSpeech.kt`.
+- **What happens:** `speakStripBubble` starts `scrollSpokenBubble` and the pace timer (`started`) before calling `speakOne`, which first fetches the bubble's audio from the TTS server (up to 30 s) and only then plays it. While the server answers, the strip scrolls toward the next bubble before anything is heard, and the fetch time is counted as speaking time, so `updateSpeechPace` learns a slower pace and later bubbles scroll too slowly. A server that times out and falls back adds its whole timeout.
+- **How to hit it:** set a TTS server that takes a few seconds per request (or a URL that times out) and read a long strip aloud.
+- **Fix:** have the speech engine report when playback actually starts (a callback or a two-step result from `speakOne`: the audio is ready, then it finished), and start scrolling and the pace timer then.
+- **Upstream:** not applicable (Komikku-only).

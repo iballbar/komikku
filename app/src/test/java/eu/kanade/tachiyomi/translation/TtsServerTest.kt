@@ -104,6 +104,41 @@ class TtsServerTest {
     }
 
     @Test
+    fun `changed settings are tried at once and their failure is reported`() = runBlocking<Unit> {
+        server.reply = { Reply(500, "application/json", """{"detail":"model not loaded"}""".toByteArray()) }
+        var target = TtsServer("${server.url}/v1", "", "wrong-model")
+        val voice = voice { target }
+
+        speak(voice, "one")
+        target = target.copy(token = "t0k3n")
+        server.reply = { Reply(401, "application/json", "{}".toByteArray()) }
+        speak(voice, "two")
+        server.requests.size shouldBe 2
+        fallbacks shouldBe listOf(TtsProblem.Http(500, "model not loaded"), TtsProblem.RejectedToken)
+
+        target = target.copy(model = "m")
+        server.reply = { Reply(200, "audio/wav", sineWav()) }
+        speak(voice, "three")
+        server.requests.size shouldBe 3
+        phoneVoiceCalls shouldBe 2
+    }
+
+    @Test
+    fun `a url without scheme or a token with a line break falls back instead of throwing`() = runBlocking<Unit> {
+        server.reply = { Reply(200, "application/json", "{}".toByteArray()) }
+        val settings = listOf("localhost:${server.url.substringAfterLast(':')}/v1" to "", "${server.url}/v1" to "t0k\n3n")
+        for ((base, token) in settings) {
+            client.healthy(base, token, force = true) shouldBe false
+            client.synthesize(base, token, "m", "one") shouldBe TtsReply.Failed(TtsProblem.Unreachable)
+        }
+        speak(voice { TtsServer("localhost:8766/v1", "", "m") }, "two")
+
+        server.requests shouldBe emptyList()
+        fallbacks shouldBe listOf(TtsProblem.Unreachable)
+        phoneVoiceCalls shouldBe 1
+    }
+
+    @Test
     fun `an unreachable server or rejected token falls back with its cause`() = runBlocking<Unit> {
         val closedPort = ServerSocket(0).use { it.localPort }
         speak(voice { TtsServer("http://127.0.0.1:$closedPort/v1", "", "m") }, "one")

@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,17 +78,17 @@ object SettingsTranslationScreen : SearchableSettings {
         val ttsModel by preferences.ttsModel.collectAsState()
         val ttsTokenSet by secrets.ttsTokenSet.collectAsState()
         var ttsStatus by remember { mutableStateOf(OcrServerStatus.NotSet) }
-        val refreshTtsStatus: suspend (Boolean) -> Unit = { force ->
+        var ttsCheck by remember { mutableIntStateOf(0) }
+        LaunchedEffect(ttsUrl, ttsCheck) {
             val base = ttsServerBase(ttsUrl)
             if (base.isEmpty()) {
                 ttsStatus = OcrServerStatus.NotSet
             } else {
                 ttsStatus = OcrServerStatus.Checking
-                val ready = ttsClient.healthy(base, secrets.ttsToken(), force)
+                val ready = ttsClient.healthy(base, secrets.ttsToken(), force = ttsCheck > 0)
                 ttsStatus = if (ready) OcrServerStatus.Ready else OcrServerStatus.Unreachable
             }
         }
-        LaunchedEffect(ttsUrl) { refreshTtsStatus(false) }
         // KMK <--
         LaunchedEffect(Unit) { cacheUsage = withIOContext { cache.usage() } }
 
@@ -229,6 +230,7 @@ object SettingsTranslationScreen : SearchableSettings {
                         initial = { secrets.ttsToken() },
                         onSave = { value ->
                             runCatching { secrets.setTtsToken(value) }
+                                .onSuccess { ttsCheck++ }
                                 .onFailure { context.toast(KMR.strings.pref_translation_secret_failed) }
                                 .isSuccess
                         },
@@ -238,7 +240,7 @@ object SettingsTranslationScreen : SearchableSettings {
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(KMR.strings.pref_translation_tts_check),
                         enabled = ttsUrl.isNotBlank(),
-                        onClick = { scope.launch { refreshTtsStatus(true) } },
+                        onClick = { ttsCheck++ },
                     ),
                     // KMK <--
                     Preference.PreferenceItem.TextPreference(
